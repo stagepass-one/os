@@ -65,16 +65,24 @@
    * document is already parsed). Documented fallback: the callback still runs
    * without Webflow.js.
    */
-  function pushWhenReady(fn: () => void): void {
+  function pushWhenReady(sp: any, fn: () => void): void {
     const w = getWebflow();
     if (w && typeof w.push === 'function') {
-      w.push(fn);
+      try {
+        w.push(fn);
+      } catch (err) {
+        report(sp, err);
+      }
       return;
     }
     const fallback = () => {
       const later = getWebflow();
       if (later && typeof later.push === 'function') {
-        later.push(fn);
+        try {
+          later.push(fn);
+        } catch (err) {
+          report(sp, err);
+        }
         return;
       }
       fn();
@@ -109,7 +117,9 @@
   /** `data-wf-page` id, path (exact or trailing `*`), or a RegExp on the path. */
   function matchesPage(scope: string | RegExp): boolean {
     const path = pathname();
-    if (scope instanceof RegExp) return scope.test(path);
+    if (scope instanceof RegExp) {
+      return new RegExp(scope.source, scope.flags.replace(/[gy]/g, '')).test(path);
+    }
     const s = String(scope);
     if (s.includes('/') || s.includes('*')) {
       if (s.endsWith('*')) return path.startsWith(s.slice(0, -1));
@@ -160,10 +170,11 @@
 
     function ready(fn: () => void, key?: string): void {
       if (!claim(fn, key, readyFns, readyKeys)) return;
-      pushWhenReady(() => runSafe(sp, fn));
+      pushWhenReady(sp, () => runSafe(sp, fn));
     }
 
     function page(scope: string | RegExp, fn: () => void, key?: string): void {
+      if (typeof scope === 'string' && !scope.trim()) return;
       if (!claim(fn, key, pageFns, pageKeys)) return;
       if (!matchesPage(scope)) return;
       runSafe(sp, fn);

@@ -179,7 +179,7 @@ if (sp.webflow) {
 | :--- | :--- |
 | `ready(fn, key?)` | `Webflow.push` semantics. Absent Webflow.js: `DOMContentLoaded` (or now if the document is already parsed). |
 | `reinit()` | `Webflow.destroy()` / `ready()` / `require('ix2').init()`, each guarded. |
-| `page(scope, fn, key?)` | Run only when `data-wf-page` or a path pattern matches. |
+| `page(scope, fn, key?)` | Run only when `data-wf-page` or a path pattern matches. Empty scope is ignored. RegExp `g`/`y` have no effect. |
 | `on('breakpoint', fn)` | matchMedia bands; emits on change only; returns unsubscribe. |
 
 The same handler or key registered twice runs once. Safe if the script is injected twice.
@@ -198,7 +198,9 @@ The modules extend `@stagepass/loader` via declaration merging. Use one entry pe
 | `@stagepass/modules/cookies` | `sp.cookies` / `sp.cookie`, `sp.consent` |
 | `@stagepass/modules/maintenance` | `sp.maintenance` |
 | `@stagepass/modules/webflow` | `sp.webflow` |
-| `@stagepass/modules` | all of the above |
+| `@stagepass/modules` | all of the above (`global.d.ts`) |
+
+`global.d.ts` covers all module types including webflow. `all.min.js` bundles inject, cookies and maintenance only; `webflow.min.js` is a separate script.
 
 Module members are optional (`sp.cookies?`), because a page may not load the file; guard calls (`if (sp.cookies) …`). `stagepass new` / `stagepass upgrade` set these entries from `stagepass.json` `modules`.
 

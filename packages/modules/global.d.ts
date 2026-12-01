@@ -1,7 +1,9 @@
 /**
- * Types for all Stagepass modules (`@stagepass/modules`, `dist/all.min.js`).
+ * Types for all Stagepass modules (`@stagepass/modules`).
  *
- * Backward compatible entry: re-exports every module type and augments
+ * `global.d.ts` covers all module types including `webflow`. `dist/all.min.js`
+ * bundles inject, cookies and maintenance only; `webflow.min.js` is a separate
+ * script. Backward compatible entry: re-exports every module type and augments
  * `StagepassAPI` with `inject`, `cookies`, `cookie`, `consent`, `maintenance`, `webflow`.
  * For projects that load only some modules, use the per-module entries
  * instead: `@stagepass/modules/inject`, `@stagepass/modules/cookies`,

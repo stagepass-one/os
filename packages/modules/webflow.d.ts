@@ -37,7 +37,9 @@ export interface StagepassWebflowAPI {
    * Run `fn` only when the current page matches `scope`.
    * A string without `/` or `*` matches `html[data-wf-page]` (body as fallback).
    * A path (`/about`) is an exact `location.pathname` match; a trailing `*` is a prefix.
-   * A `RegExp` is tested against `location.pathname`.
+   * A `RegExp` is tested against `location.pathname` (`g` / `y` flags have no effect;
+   * the caller's `lastIndex` is not changed).
+   * An empty or whitespace-only string scope is ignored (does not run or claim `fn`).
    * The same function or `key` registered twice runs once.
    */
   page: (scope: string | RegExp, fn: () => void, key?: string) => void;

@@ -37,7 +37,7 @@ if (sp.webflow) {
 }
 ```
 
-Handler errors go through `sp.error` and do not break other callbacks.
+Handler errors go through `sp.error` and do not break other callbacks. A throwing `Webflow.push` is reported the same way and does not escape `ready()` or the `DOMContentLoaded` listener.
 
 ## Re-init interactions
 
@@ -72,7 +72,7 @@ const off = sp.webflow.on('breakpoint', ({ name, maxWidth }) => {
 off();
 ```
 
-Unknown event names are ignored. The same handler registered twice runs once. Listener errors do not break other listeners.
+Unknown event names are ignored. The same handler registered twice runs once. Listener errors do not break other listeners. Known limitation: watching uses `addEventListener` only (no `addListener` fallback for Safari &lt; 14) and matchMedia listeners are not removed.
 
 ## Page scope
 
@@ -83,9 +83,10 @@ Unknown event names are ignored. The same handler registered twice runs once. Li
 | String without `/` or `*` | `html[data-wf-page]` (body as fallback) |
 | Path (`/about`) | exact `location.pathname` |
 | Path with trailing `*` (`/blog/*`) | pathname prefix |
-| `RegExp` | tested against `location.pathname` |
+| `RegExp` | tested against `location.pathname` (`g` / `y` have no effect; caller `lastIndex` is unchanged) |
+| Empty or whitespace-only string | ignored (does not run, claim, or throw) |
 
-The same function or `key` registered twice runs once, including when the page did not match.
+The same function or `key` registered twice runs once, including when the page did not match. An ignored empty scope does not claim the handler, so the same `fn` can still be registered later with a valid scope.
 
 ```js
 sp.webflow.page('64f1…pageId', () => {

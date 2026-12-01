@@ -249,6 +249,36 @@ describe('Webflow module', () => {
       expect(() => sp.webflow.ready(null)).not.toThrow();
       expect((window as any).Webflow.push).not.toHaveBeenCalled();
     });
+
+    it('does not throw when Webflow.push throws; reports via sp.error', async () => {
+      const boom = new Error('push failed');
+      (window as any).Webflow = {
+        push: () => {
+          throw boom;
+        },
+      };
+      const sp = await loadWebflow();
+      const fn = vi.fn();
+      expect(() => sp.webflow.ready(fn)).not.toThrow();
+      expect(fn).not.toHaveBeenCalled();
+      expect(sp.error).toHaveBeenCalledWith(boom);
+    });
+
+    it('does not throw when late Webflow.push throws on DOMContentLoaded; reports via sp.error', async () => {
+      restoreReady = stubReadyState('loading');
+      const sp = await loadWebflow();
+      const fn = vi.fn();
+      sp.webflow.ready(fn);
+      const boom = new Error('late push failed');
+      (window as any).Webflow = {
+        push: () => {
+          throw boom;
+        },
+      };
+      expect(() => document.dispatchEvent(new Event('DOMContentLoaded'))).not.toThrow();
+      expect(fn).not.toHaveBeenCalled();
+      expect(sp.error).toHaveBeenCalledWith(boom);
+    });
   });
 
   describe('reinit()', () => {
@@ -474,15 +504,58 @@ describe('Webflow module', () => {
       const html = vi.spyOn(document.documentElement, 'getAttribute').mockImplementation(() => {
         throw new Error('html data-wf-page');
       });
-      const body = vi.spyOn(document.body, 'getAttribute').mockImplementation(() => {
+      vi.spyOn(document.body, 'getAttribute').mockImplementation(() => {
         throw new Error('body data-wf-page');
       });
       const sp = await loadWebflow();
+      const empty = vi.fn();
+      const some = vi.fn();
+      expect(() => sp.webflow.page('', empty)).not.toThrow();
+      expect(empty).not.toHaveBeenCalled();
+      expect(() => sp.webflow.page('SOME_ID', some)).not.toThrow();
+      expect(some).not.toHaveBeenCalled();
+      expect(html).toHaveBeenCalled();
+    });
+
+    it('ignores page("") without data-wf-page', async () => {
+      const sp = await loadWebflow();
       const fn = vi.fn();
       expect(() => sp.webflow.page('', fn)).not.toThrow();
+      expect(fn).not.toHaveBeenCalled();
+    });
+
+    it('ignores page("") with data-wf-page set', async () => {
+      document.documentElement.setAttribute('data-wf-page', 'home');
+      const sp = await loadWebflow();
+      const fn = vi.fn();
+      expect(() => sp.webflow.page('', fn)).not.toThrow();
+      expect(fn).not.toHaveBeenCalled();
+    });
+
+    it('ignores page("   ") without data-wf-page', async () => {
+      const sp = await loadWebflow();
+      const fn = vi.fn();
+      expect(() => sp.webflow.page('   ', fn)).not.toThrow();
+      expect(fn).not.toHaveBeenCalled();
+    });
+
+    it('ignores page("   ") with data-wf-page set', async () => {
+      document.documentElement.setAttribute('data-wf-page', 'home');
+      const sp = await loadWebflow();
+      const fn = vi.fn();
+      expect(() => sp.webflow.page('   ', fn)).not.toThrow();
+      expect(fn).not.toHaveBeenCalled();
+    });
+
+    it('does not claim a handler registered with an empty scope', async () => {
+      document.documentElement.setAttribute('data-wf-page', 'home');
+      const sp = await loadWebflow();
+      const fn = vi.fn();
+      sp.webflow.page('', fn);
+      sp.webflow.page('   ', fn);
+      expect(fn).not.toHaveBeenCalled();
+      sp.webflow.page('home', fn);
       expect(fn).toHaveBeenCalledTimes(1);
-      expect(html).toHaveBeenCalled();
-      expect(body).not.toHaveBeenCalled();
     });
 
     it('runs when the path matches exactly', async () => {
@@ -526,6 +599,58 @@ describe('Webflow module', () => {
       const fn = vi.fn();
       sp.webflow.page(/^\/shop\//, fn);
       expect(fn).not.toHaveBeenCalled();
+    });
+
+    it('a /g regex shared by two handlers both run once; lastIndex stays 0', async () => {
+      restorePath = stubPathname('/blog/hello');
+      const sp = await loadWebflow();
+      const re = /\/blog\//g;
+      const a = vi.fn();
+      const b = vi.fn();
+      sp.webflow.page(re, a);
+      sp.webflow.page(re, b);
+      expect(a).toHaveBeenCalledTimes(1);
+      expect(b).toHaveBeenCalledTimes(1);
+      expect(re.lastIndex).toBe(0);
+    });
+
+    it('a /g regex on a non-matching path runs neither; lastIndex stays 0', async () => {
+      restorePath = stubPathname('/about');
+      const sp = await loadWebflow();
+      const re = /\/blog\//g;
+      const a = vi.fn();
+      const b = vi.fn();
+      sp.webflow.page(re, a);
+      sp.webflow.page(re, b);
+      expect(a).not.toHaveBeenCalled();
+      expect(b).not.toHaveBeenCalled();
+      expect(re.lastIndex).toBe(0);
+    });
+
+    it('a /y regex shared by two handlers both run once; lastIndex stays 0', async () => {
+      restorePath = stubPathname('/blog/hello');
+      const sp = await loadWebflow();
+      const re = /\/blog\//y;
+      const a = vi.fn();
+      const b = vi.fn();
+      sp.webflow.page(re, a);
+      sp.webflow.page(re, b);
+      expect(a).toHaveBeenCalledTimes(1);
+      expect(b).toHaveBeenCalledTimes(1);
+      expect(re.lastIndex).toBe(0);
+    });
+
+    it('a /y regex on a non-matching path runs neither; lastIndex stays 0', async () => {
+      restorePath = stubPathname('/about');
+      const sp = await loadWebflow();
+      const re = /\/blog\//y;
+      const a = vi.fn();
+      const b = vi.fn();
+      sp.webflow.page(re, a);
+      sp.webflow.page(re, b);
+      expect(a).not.toHaveBeenCalled();
+      expect(b).not.toHaveBeenCalled();
+      expect(re.lastIndex).toBe(0);
     });
 
     it('does not treat a bare page id as a path', async () => {
