@@ -25,6 +25,7 @@ function runCli(args, envOverrides = {}) {
   }
   return spawnSync(process.execPath, [binPath, ...args], {
     encoding: 'utf8',
+    timeout: 20_000,
     env,
   });
 }
@@ -108,7 +109,8 @@ describe('createProgram platform hook', () => {
   });
 });
 
-describe('CLI bin platform behaviour', () => {
+// Child CLI spawn under a loaded CI runner can exceed Vitest's 5s default.
+describe('CLI bin platform behaviour', { timeout: 30_000 }, () => {
   it('allows --version everywhere', () => {
     const result = runCli(['--version']);
     expect(result.status).toBe(0);

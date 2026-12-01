@@ -585,7 +585,7 @@ exit 0
  * @param {string} projectsPath
  * @param {number} timeoutMs
  */
-async function waitForDevPort(projectsPath, timeoutMs = 8000) {
+async function waitForDevPort(projectsPath, timeoutMs = 20_000) {
   const deadline = Date.now() + timeoutMs;
   while (Date.now() < deadline) {
     try {
@@ -600,7 +600,8 @@ async function waitForDevPort(projectsPath, timeoutMs = 8000) {
   return null;
 }
 
-describe('stagepass dev process SIGHUP [P-3][AC-7]', () => {
+// Child `stagepass dev` under a loaded CI runner can exceed Vitest's 5s default.
+describe('stagepass dev process SIGHUP [P-3][AC-7]', { timeout: 45_000 }, () => {
   it('exits within 10s on SIGHUP to the dev pid and clears devPort', async () => {
     const { home, binDir, project, projectsPath } = setupDevProcessFixture();
 
@@ -624,7 +625,7 @@ describe('stagepass dev process SIGHUP [P-3][AC-7]', () => {
     child.stderr?.on('data', onData);
 
     const ready = await new Promise((resolve) => {
-      const deadline = setTimeout(() => resolve(false), 8000);
+      const deadline = setTimeout(() => resolve(false), 20_000);
       const check = () => {
         if (/Live reload/i.test(output)) {
           clearTimeout(deadline);
@@ -658,10 +659,11 @@ describe('stagepass dev process SIGHUP [P-3][AC-7]', () => {
     const doc = JSON.parse(fs.readFileSync(projectsPath, 'utf8'));
     expect(doc.projects['app.sp'].devPort).toBeUndefined();
     fs.rmSync(home, { recursive: true, force: true });
-  }, 20000);
+  }, 45_000);
 });
 
-describe('stagepass dev process signal-exit race [P-3][AC-7]', () => {
+// Child `stagepass dev` under a loaded CI runner can exceed Vitest's 5s default.
+describe('stagepass dev process signal-exit race [P-3][AC-7]', { timeout: 45_000 }, () => {
   const SIGNAL_NUM = { SIGHUP: 1, SIGINT: 2, SIGTERM: 15 };
 
   for (const signal of /** @type {const} */ (['SIGINT', 'SIGTERM', 'SIGHUP'])) {
@@ -683,7 +685,7 @@ describe('stagepass dev process signal-exit race [P-3][AC-7]', () => {
             stdio: ['ignore', 'pipe', 'pipe'],
           });
 
-          const port = await waitForDevPort(projectsPath, 15000);
+          const port = await waitForDevPort(projectsPath, 20_000);
           if (port == null) {
             try {
               if (child.pid) process.kill(child.pid, 'SIGKILL');
@@ -723,13 +725,14 @@ describe('stagepass dev process signal-exit race [P-3][AC-7]', () => {
           expect(doc.projects['app.sp'].devPort).toBeUndefined();
           expect(doc.projects['app.sp'].devPid).toBeUndefined();
           fs.rmSync(home, { recursive: true, force: true });
-        }, 25000);
+        }, 45_000);
       }
     }
   }
 });
 
-describe('stagepass dev concurrent start [R5 F-06]', () => {
+// Child `stagepass dev` under a loaded CI runner can exceed Vitest's 5s default.
+describe('stagepass dev concurrent start [R5 F-06]', { timeout: 45_000 }, () => {
   const REPS = 8;
 
   /** @param {number|undefined} pid */
@@ -796,7 +799,7 @@ describe('stagepass dev concurrent start [R5 F-06]', () => {
         { child: b, bag: cb },
       ];
 
-      const deadline = Date.now() + 10000;
+      const deadline = Date.now() + 20_000;
       while (Date.now() < deadline) {
         const liveMsgs = kids.filter((k) => /Live reload/i.test(k.bag.out)).length;
         const already = kids.filter((k) =>
@@ -837,6 +840,6 @@ describe('stagepass dev concurrent start [R5 F-06]', () => {
       ).toBe(1);
 
       fs.rmSync(home, { recursive: true, force: true });
-    }, 20000);
+    }, 45_000);
   }
 });

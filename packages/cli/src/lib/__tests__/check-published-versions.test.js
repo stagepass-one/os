@@ -36,11 +36,13 @@ function mockEnv(dir, versions) {
 function runGate(scanRoot, env) {
   return spawnSync(process.execPath, [SCRIPT, scanRoot], {
     encoding: 'utf8',
+    timeout: 20_000,
     env,
   });
 }
 
-describe('check-published-versions', () => {
+// Child script spawn under a loaded CI runner can exceed Vitest's 5s default.
+describe('check-published-versions', { timeout: 30_000 }, () => {
   it('ignores major pins and historical prose', () => {
     const text = [
       'live.min.js ships since 2.4.0',

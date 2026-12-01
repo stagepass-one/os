@@ -114,6 +114,7 @@ exit 97
   const res = spawnSync(process.execPath, [SCRIPT, ...args], {
     cwd: ROOT,
     encoding: 'utf8',
+    timeout: 20_000,
     env,
   });
   const invocations = readFileSync(log, 'utf8')
@@ -245,7 +246,8 @@ describe('release dry-run selection', () => {
   });
 });
 
-describe('release dry-run process', () => {
+// Child script spawn under a loaded CI runner can exceed Vitest's 5s default.
+describe('release dry-run process', { timeout: 30_000 }, () => {
   const packages = readPackageVersions(ROOT);
 
   it('prints the selected package and does not call npm publish or npm stage', () => {

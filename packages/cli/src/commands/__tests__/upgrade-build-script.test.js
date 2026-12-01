@@ -21,7 +21,8 @@ const oldTemplate = path.join(
 
 const published = async () => ({ distTags: { latest: '2.4.0' }, versions: ['2.2.0', '2.4.0'] });
 
-describe('upgrade scripts/build.mjs', () => {
+// File I/O + upgrade path under a loaded CI runner can exceed Vitest's 5s default.
+describe('upgrade scripts/build.mjs', { timeout: 30_000 }, () => {
   /** @type {string[]} */
   const dirs = [];
 

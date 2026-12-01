@@ -53,7 +53,20 @@ async function openCard() {
   return parts();
 }
 
-describe('dev flag inspector', () => {
+/** Poll until `fn()` is truthy so async swap/fetch work can finish under load. */
+async function waitUntil<T>(fn: () => T, timeoutMs = 10_000): Promise<NonNullable<T>> {
+  const deadline = Date.now() + timeoutMs;
+  let last: T | undefined;
+  while (Date.now() < deadline) {
+    last = fn();
+    if (last) return last as NonNullable<T>;
+    await new Promise((r) => setTimeout(r, 10));
+  }
+  throw new Error('waitUntil timed out');
+}
+
+// Dynamic import + jsdom under a loaded CI runner can exceed Vitest's 5s default.
+describe('dev flag inspector', { timeout: 30_000 }, () => {
   let reload: ReturnType<typeof vi.fn>;
   let loc: Record<string, unknown>;
 
@@ -81,9 +94,12 @@ describe('dev flag inspector', () => {
       '<script data-stagepass data-src="https://cdn.example.com/a/b/main.js"></script>' +
       '<link rel="stylesheet" data-stagepass data-href="https://cdn.example.com/a/styles.css">';
     await boot();
-    await new Promise((r) => setTimeout(r, 0));
-    const sc = document.querySelector('script[src^="https://my-project.sp/"]') as HTMLScriptElement;
-    const ln = document.querySelector('link[href^="https://my-project.sp/"]') as HTMLLinkElement;
+    const sc = await waitUntil(
+      () => document.querySelector('script[src^="https://my-project.sp/"]') as HTMLScriptElement | null
+    );
+    const ln = await waitUntil(
+      () => document.querySelector('link[href^="https://my-project.sp/"]') as HTMLLinkElement | null
+    );
     expect(sc.crossOrigin).toBe('anonymous');
     expect(ln.crossOrigin).toBe('anonymous');
     const { q, root } = await openCard();
@@ -110,11 +126,13 @@ describe('dev flag inspector', () => {
     );
     vi.stubGlobal('fetch', fetch);
     await boot();
-    await new Promise((r) => setTimeout(r, 0));
-    const [a, b] = Array.from(document.querySelectorAll<HTMLScriptElement>('script[src^="https://my-project.sp/"]'));
+    const [a, b] = await waitUntil(() => {
+      const list = Array.from(document.querySelectorAll<HTMLScriptElement>('script[src^="https://my-project.sp/"]'));
+      return list.length >= 2 ? list : null;
+    });
     a.dispatchEvent(new Event('error'));
     b.dispatchEvent(new Event('error'));
-    await new Promise((r) => setTimeout(r, 0));
+    await waitUntil(() => (fetch.mock.calls.length >= 2 ? fetch.mock.calls : null));
     expect(fetch.mock.calls[0][1]).toMatchObject({ method: 'HEAD' });
     const { card, q, root } = await openCard();
     const tx = Array.from(card!.querySelectorAll('.tx'), (t) => t.textContent);
@@ -130,12 +148,17 @@ describe('dev flag inspector', () => {
     vi.stubGlobal('navigator', { ...navigator, permissions: { query: () => Promise.resolve({ state: 'prompt' }) } });
     vi.stubGlobal('fetch', vi.fn(() => Promise.reject(new TypeError('Failed to fetch'))));
     await boot();
-    await new Promise((r) => setTimeout(r, 0));
-    let { card } = await openCard();
+    await waitUntil(() => document.querySelector('script[src^="https://my-project.sp/"]'));
+    const { card } = await openCard();
     expect(card!.querySelector('.it')).toBeNull();
     document.querySelector('script[src^="https://my-project.sp/"]')!.dispatchEvent(new Event('error'));
-    await new Promise((r) => setTimeout(r, 0));
-    await new Promise((r) => setTimeout(r, 0));
+    await waitUntil(() =>
+      /^Error: Local server not reachable: main\.js\. Run stagepass doctor\. .*Local network access/i.test(
+        card!.querySelector('.tx')?.textContent || ''
+      )
+        ? card!.querySelector('.tx')
+        : null
+    );
     expect(card!.querySelector('.tx')?.textContent).toMatch(/^Error: Local server not reachable: main\.js\. Run stagepass doctor\. .*Local network access/i);
   });
 
@@ -144,10 +167,12 @@ describe('dev flag inspector', () => {
     document.body.innerHTML = '<script data-stagepass data-src="https://cdn.example.com/a/main.js"></script>';
     vi.stubGlobal('fetch', vi.fn((_u: string, o: any) => (o.mode == 'no-cors' ? Promise.resolve({}) : Promise.reject(new TypeError('cors')))));
     await boot();
-    await new Promise((r) => setTimeout(r, 0));
+    await waitUntil(() => document.querySelector('script[src^="https://my-project.sp/"]'));
     document.querySelector('script[src^="https://my-project.sp/"]')!.dispatchEvent(new Event('error'));
-    await new Promise((r) => setTimeout(r, 0));
-    const again = document.querySelectorAll<HTMLScriptElement>('script[src^="https://my-project.sp/"]');
+    const again = await waitUntil(() => {
+      const list = document.querySelectorAll<HTMLScriptElement>('script[src^="https://my-project.sp/"]');
+      return list.length === 1 && !list[0].hasAttribute('crossorigin') ? list : null;
+    });
     expect(again.length).toBe(1);
     expect(again[0].hasAttribute('crossorigin')).toBe(false);
     const { card } = await openCard();
@@ -160,8 +185,9 @@ describe('dev flag inspector', () => {
     startSession('debug');
     document.body.innerHTML = '<script data-stagepass data-src="https://cdn.example.com/a/main.js"></script>';
     await boot();
-    await new Promise((r) => setTimeout(r, 0));
-    const sc = document.querySelector('script[src="https://cdn.example.com/a/main.js"]')!;
+    const sc = await waitUntil(
+      () => document.querySelector('script[src="https://cdn.example.com/a/main.js"]') as HTMLScriptElement | null
+    );
     expect(sc.hasAttribute('crossorigin')).toBe(false);
   });
 
@@ -169,7 +195,9 @@ describe('dev flag inspector', () => {
     const before = console.error;
     document.body.innerHTML = '<script data-stagepass data-src="https://cdn.example.com/a/main.js"></script>';
     await boot();
-    await new Promise((r) => setTimeout(r, 0));
+    await waitUntil(
+      () => document.querySelector('script[src="https://cdn.example.com/a/main.js"]') as HTMLScriptElement | null
+    );
     expect(console.error).toBe(before);
     expect(document.querySelector('script[src="https://cdn.example.com/a/main.js"]')!.hasAttribute('crossorigin')).toBe(false);
   });

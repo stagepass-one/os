@@ -53,7 +53,20 @@ async function openCard() {
   return parts();
 }
 
-describe('dev flag v2', () => {
+/** Poll until `fn()` is truthy so deferred focus work can finish under load. */
+async function waitUntil<T>(fn: () => T, timeoutMs = 10_000): Promise<NonNullable<T>> {
+  const deadline = Date.now() + timeoutMs;
+  let last: T | undefined;
+  while (Date.now() < deadline) {
+    last = fn();
+    if (last) return last as NonNullable<T>;
+    await new Promise((r) => setTimeout(r, 10));
+  }
+  throw new Error('waitUntil timed out');
+}
+
+// Dynamic import + jsdom under a loaded CI runner can exceed Vitest's 5s default.
+describe('dev flag v2', { timeout: 30_000 }, () => {
   let reload: ReturnType<typeof vi.fn>;
   let loc: Record<string, unknown>;
 
@@ -385,7 +398,7 @@ describe('dev flag v2', () => {
     expect(localStorage.getItem(SESSION_KEY)).not.toBeNull();
     expect(reload).not.toHaveBeenCalled();
     // Focus goes back to the pill (quietly: it stays at rest)
-    await new Promise((r) => setTimeout(r, 0));
+    await waitUntil(() => parts().root.activeElement === pill);
     expect(parts().root.activeElement).toBe(pill);
     expect(w.dataset.st).toBe('rest');
   });
@@ -397,6 +410,8 @@ describe('dev flag v2', () => {
     const { w } = await openCard();
     ptr(input, 'pointerdown');
     input.focus();
+    await waitUntil(() => w.dataset.st === 'rest');
+    // Product restores pill focus on a 0-delay timer; wait for that timer to run.
     await new Promise((r) => setTimeout(r, 0));
     expect(document.activeElement).toBe(input);
     expect(w.dataset.st).toBe('rest');

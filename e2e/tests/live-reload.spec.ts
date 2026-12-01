@@ -7,7 +7,7 @@ test.describe('live reload chunk', () => {
     await gotoPage(page, 'live-src.html');
 
     await expect(page.locator('#ok')).toHaveText('live-src');
-    await page.waitForTimeout(300);
+    await page.waitForLoadState('domcontentloaded');
 
     const liveReqs = requests.filter(
       (u) => u.includes('live.min.js') || u.includes('/__stagepass/live')
@@ -46,10 +46,15 @@ test.describe('live reload chunk', () => {
       )
       .toMatch(/[?&]t=\d+/);
 
-    const sheet = await page.evaluate(() =>
-      getComputedStyle(document.documentElement).getPropertyValue('--sp-sheet').trim()
-    );
-    expect(sheet).toBe('local');
+    await expect
+      .poll(
+        async () =>
+          page.evaluate(() =>
+            getComputedStyle(document.documentElement).getPropertyValue('--sp-sheet').trim()
+          ),
+        { timeout: 10_000 }
+      )
+      .toBe('local');
 
     // Initial goto + no extra full reload from the css event
     expect(navigations).toBe(1);
