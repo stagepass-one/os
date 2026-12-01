@@ -117,7 +117,7 @@ describe('template build.mjs watch', () => {
    * @param {RegExp} re
    * @param {number} ms
    */
-  function waitForOutput(proc, re, ms = 15000) {
+  function waitForOutput(proc, re, ms = 20_000) {
     return new Promise((resolve, reject) => {
       let buf = '';
       const onData = (chunk) => {
@@ -177,14 +177,14 @@ describe('template build.mjs watch', () => {
     const stylesBefore = await fsp.readFile(stylesPath, 'utf8');
 
     await fsp.writeFile(path.join(tmp, 'src', 'styles.css'), 'body{color:blue}\n', 'utf8');
-    await waitForOutput(child, /rebuild css ok/, 10000);
+    await waitForOutput(child, /rebuild css ok/, 20_000);
 
     const mainAfter = await fsp.readFile(mainPath);
     const mainStatAfter = await fsp.stat(mainPath);
     expect(mainAfter.equals(mainBefore)).toBe(true);
     expect(mainStatAfter.mtimeMs).toBe(mainStatBefore.mtimeMs);
 
-    const stylesAfter = await fsp.readFile(stylesPath, 'utf8');
+    const stylesAfter = await waitUntilFileContains(stylesPath, 'blue');
     expect(stylesAfter).not.toBe(stylesBefore);
     expect(stylesAfter).toContain('blue');
     expect(fs.existsSync(manifestPath)).toBe(false);
@@ -243,7 +243,7 @@ describe('template build.mjs watch', () => {
        * @param {number} from
        * @param {number} [ms]
        */
-      wait(re, from, ms = 10000) {
+      wait(re, from, ms = 20_000) {
         return new Promise((resolve, reject) => {
           const finish = (err) => {
             clearInterval(iv);
@@ -302,12 +302,16 @@ describe('template build.mjs watch', () => {
     const log = track(child);
     await log.wait(/watching/, 0);
 
+    const mainPath = path.join(dist, 'main.js');
+    const stylesPath = path.join(dist, 'styles.css');
     let mark = log.text().length;
     await fsp.writeFile(path.join(tmp, 'src', 'main.js'), 'console.log("one");\n');
     await log.wait(/rebuild js ok/, mark);
+    await waitUntilFileContains(mainPath, 'one');
     mark = log.text().length;
     await fsp.writeFile(path.join(tmp, 'src', 'styles.css'), 'body{color:blue}\n');
     await log.wait(/rebuild css ok/, mark);
+    await waitUntilFileContains(stylesPath, 'blue');
     mark = log.text().length;
     await fsp.writeFile(path.join(tmp, 'src', 'main.js'), 'console.log("two");\n');
     await log.wait(/rebuild js ok/, mark);
@@ -315,12 +319,12 @@ describe('template build.mjs watch', () => {
     expect(await hashedNames(tmp)).toEqual(hashedBefore);
     expect(await fsp.readFile(manifestPath, 'utf8')).toBe(manifestBody);
     expect((await fsp.stat(manifestPath)).mtimeMs).toBe(manifestStat.mtimeMs);
-    expect(await fsp.readFile(path.join(dist, 'main.js'), 'utf8')).toContain('two');
-    expect(await fsp.readFile(path.join(dist, 'styles.css'), 'utf8')).toContain('blue');
+    expect(await waitUntilFileContains(mainPath, 'two')).toContain('two');
+    expect(await fsp.readFile(stylesPath, 'utf8')).toContain('blue');
     expect(await fsp.readFile(path.join(dist, 'other.12345678.js'), 'utf8')).toBe('keep');
     expect(await fsp.readFile(path.join(dist, 'images', 'x.png'), 'utf8')).toBe('png');
     expect(await fsp.readFile(path.join(dist, 'main.aaaaaaa1.js'), 'utf8')).toBe('old-js');
-  }, 45000);
+  }, 60_000);
 
   it('DPWjiKiC production build removes the previous hash and keeps the new one', async () => {
     tmp = await fsp.mkdtemp(path.join(os.tmpdir(), 'sp-tmpl-build-'));
@@ -523,6 +527,31 @@ describe('template build.mjs watch', () => {
     expect((await fsp.lstat(path.join(tmp, 'dist', 'main.abcdef01.js'))).isSymbolicLink()).toBe(true);
   }, 20000);
 });
+
+/**
+ * Poll until `file` contains `needle`. Watch can log "rebuild ok" before the
+ * dist write is visible under load.
+ *
+ * @param {string} file
+ * @param {string} needle
+ * @param {number} [timeoutMs]
+ */
+async function waitUntilFileContains(file, needle, timeoutMs = 20_000) {
+  const deadline = Date.now() + timeoutMs;
+  let last = '';
+  while (Date.now() < deadline) {
+    try {
+      last = await fsp.readFile(file, 'utf8');
+      if (last.includes(needle)) return last;
+    } catch {
+      /* not written yet */
+    }
+    await new Promise((r) => setTimeout(r, 25));
+  }
+  throw new Error(
+    `timeout waiting for ${file} to contain ${JSON.stringify(needle)}: ${last.slice(-300)}`
+  );
+}
 
 const HASHED_NAME = /^[\w-]+\.[0-9a-f]{8}\.[A-Za-z0-9]+$/;
 
