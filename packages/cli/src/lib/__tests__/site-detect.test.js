@@ -174,6 +174,14 @@ describe('parseStagepassScripts (Stagepass CDN)', () => {
     expect(r.modules).toEqual([{ id: 'cookies', version: '2.2.2', cdn: 'stagepass' }]);
   });
 
+  it('detects webflow.min.js as an opt-in module (not all)', () => {
+    const r = parseStagepassScripts(`
+<script src="https://cdn.stagepass.one/loader@2/loader.min.js"></script>
+<script src="https://cdn.stagepass.one/modules@2/webflow.min.js"></script>`);
+    expect(r.modules).toEqual([{ id: 'webflow', version: '2', cdn: 'stagepass' }]);
+    expect(detectedModulesList(r)).toEqual(['webflow']);
+  });
+
   it('detects short aliases and protocol-relative URLs', () => {
     const r = parseStagepassScripts(`
 <script src="//cdn.stagepass.one/loader@2.5.0"></script>

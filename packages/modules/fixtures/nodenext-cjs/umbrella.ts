@@ -38,3 +38,14 @@ if (sp.maintenance) {
   // @ts-expect-error title must be a string
   sp.maintenance.enable({ title: 5 });
 }
+if (sp.webflow) {
+  sp.webflow.ready(() => undefined);
+  sp.webflow.reinit();
+  sp.webflow.page('/about', () => undefined);
+  const off = sp.webflow.on('breakpoint', (payload) => {
+    void payload.name;
+  });
+  off();
+  // @ts-expect-error ready expects a function
+  sp.webflow.ready(5);
+}

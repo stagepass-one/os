@@ -1,7 +1,9 @@
 // Main entry point that exports all modules
 // This file is used for the "all.min.js" bundle
+// Module rules: all.min.js keeps inject, cookies, and maintenance only.
+// Load webflow.min.js as its own script.
 
-// Import all modules
+// Import bundled modules
 import './inject/index';
 import './cookies/index';
 import './maintenance/index';

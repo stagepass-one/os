@@ -104,7 +104,7 @@ describe('registry helpers', () => {
       const mod = path.join(dir, 'node_modules/@stagepass/modules');
       await fsx.outputJson(path.join(mod, 'package.json'), { version: '2.0.0' });
       expect(await installedHasPerModuleTypes(dir)).toBe(false);
-      for (const id of ['inject', 'cookies', 'maintenance']) await fsx.outputFile(path.join(mod, `${id}.d.ts`), '');
+      for (const id of ['inject', 'cookies', 'maintenance', 'webflow']) await fsx.outputFile(path.join(mod, `${id}.d.ts`), '');
       expect(await installedHasPerModuleTypes(dir)).toBe(true);
     } finally {
       await fsx.remove(dir);

@@ -11,7 +11,7 @@ npm install @stagepass/loader@2 @stagepass/modules@2
 ```
 
 `@stagepass/loader` should be loaded first.  
-Without the loader, `inject` and `cookies` still attach their APIs and warn; `maintenance` skips registration.  
+Without the loader, `inject`, `cookies`, and `webflow` still attach their APIs and warn; `maintenance` skips registration.  
 `@stagepass/modules` declares `@stagepass/loader` as a peer dependency (`>=2.0.0`).
 
 ## CDN Usage
@@ -28,18 +28,21 @@ Default embed is the Stagepass CDN major alias. Stagepass follows strict semver:
   data-stagepass-maintenance-title="We will be back soon"
   data-stagepass-maintenance-text="Please check again shortly."
 ></script>
+<script src="https://cdn.stagepass.one/modules@2/webflow.min.js"></script>
 ```
 
-Or load all modules:
+Or load the bundled three (inject, cookies, maintenance):
 
 ```html
 <script src="https://cdn.stagepass.one/loader@2"></script>
 <script src="https://cdn.stagepass.one/modules@2/all.min.js"></script>
 ```
 
+`webflow.min.js` is not in `all.min.js`; include it as its own tag.
+
 jsDelivr is the documented alternative, with full `/dist/` paths such as `https://cdn.jsdelivr.net/npm/@stagepass/loader@2/dist/loader.min.js` and `https://cdn.jsdelivr.net/npm/@stagepass/modules@2/dist/inject.min.js`.
 
-Published files: `dist/inject.min.js`, `dist/cookies.min.js`, `dist/maintenance.min.js`, `dist/all.min.js`.
+Published files: `dist/inject.min.js`, `dist/cookies.min.js`, `dist/maintenance.min.js`, `dist/webflow.min.js`, `dist/all.min.js` (`all.min.js` is inject + cookies + maintenance).
 
 ## Available Modules
 
@@ -157,6 +160,31 @@ sp.maintenance.isActive(); // true
 sp.maintenance.disable();
 ```
 
+### Webflow (`webflow.min.js`)
+
+Registers `sp.webflow`. Not included in `all.min.js`. Full docs: [modules-webflow.md](../../docs/modules-webflow.md).
+
+```js
+if (sp.webflow) {
+  sp.webflow.ready(() => {
+    // Webflow.js is ready, or DOMContentLoaded if it is absent
+  });
+  sp.webflow.page('PAGE_ID', () => { /* this Webflow page only */ });
+  sp.webflow.reinit(); // after injecting CMS/list content
+  const off = sp.webflow.on('breakpoint', ({ name, maxWidth }) => { /* 991 / 767 / 479 */ });
+  off();
+}
+```
+
+| Method | Description |
+| :--- | :--- |
+| `ready(fn, key?)` | `Webflow.push` semantics. Absent Webflow.js: `DOMContentLoaded` (or now if the document is already parsed). |
+| `reinit()` | `Webflow.destroy()` / `ready()` / `require('ix2').init()`, each guarded. |
+| `page(scope, fn, key?)` | Run only when `data-wf-page` or a path pattern matches. |
+| `on('breakpoint', fn)` | matchMedia bands; emits on change only; returns unsubscribe. |
+
+The same handler or key registered twice runs once. Safe if the script is injected twice.
+
 ## Types
 
 The modules extend `@stagepass/loader` via declaration merging. Use one entry per module your site actually loads, so an AI assistant or teammate cannot call a module that is not there:
@@ -170,7 +198,8 @@ The modules extend `@stagepass/loader` via declaration merging. Use one entry pe
 | `@stagepass/modules/inject` | `sp.inject` |
 | `@stagepass/modules/cookies` | `sp.cookies` / `sp.cookie`, `sp.consent` |
 | `@stagepass/modules/maintenance` | `sp.maintenance` |
-| `@stagepass/modules` | all of the above (unchanged since 2.0) |
+| `@stagepass/modules/webflow` | `sp.webflow` |
+| `@stagepass/modules` | all of the above |
 
 Module members are optional (`sp.cookies?`), because a page may not load the file; guard calls (`if (sp.cookies) …`). `stagepass new` / `stagepass upgrade` set these entries from `stagepass.json` `modules`.
 

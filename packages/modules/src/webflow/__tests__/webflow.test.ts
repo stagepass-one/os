@@ -1,0 +1,586 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+function mockLoader(overrides: Record<string, unknown> = {}) {
+  const stagepassObj: any = {
+    env: () => 'production',
+    is: (name: string) => name === 'production',
+    log: vi.fn(),
+    warn: vi.fn(),
+    error: vi.fn(),
+    use: (_name: string, _version: string, factory: (api: any) => void) => {
+      factory(stagepassObj);
+      return true;
+    },
+    ...overrides,
+  };
+  Object.defineProperty(stagepassObj, 'vars', {
+    configurable: true,
+    get() {
+      throw new Error('sp.vars must not be read by modules');
+    },
+  });
+  (window as any).stagepass = stagepassObj;
+  (globalThis as any).stagepass = stagepassObj;
+  (window as any).sp = stagepassObj;
+  (globalThis as any).sp = stagepassObj;
+  return stagepassObj;
+}
+
+async function loadWebflow(sp: any = mockLoader()) {
+  vi.resetModules();
+  (window as any).stagepass = sp;
+  (globalThis as any).stagepass = sp;
+  (window as any).sp = sp;
+  (globalThis as any).sp = sp;
+  await import('../index.ts');
+  return sp;
+}
+
+function stubReadyState(state: DocumentReadyState): () => void {
+  const original = Object.getOwnPropertyDescriptor(Document.prototype, 'readyState');
+  Object.defineProperty(document, 'readyState', {
+    configurable: true,
+    get: () => state,
+  });
+  return () => {
+    if (original) Object.defineProperty(document, 'readyState', original);
+    else delete (document as any).readyState;
+  };
+}
+
+function stubPathname(path: string): () => void {
+  window.history.pushState({}, '', path);
+  return () => {
+    window.history.pushState({}, '', '/');
+  };
+}
+
+function installMatchMedia(getWidth: () => number) {
+  const listeners = new Set<() => void>();
+  window.matchMedia = ((query: string) => {
+    const max = /max-width:\s*(\d+)px/.exec(query);
+    const min = /min-width:\s*(\d+)px/.exec(query);
+    return {
+      get matches() {
+        const w = getWidth();
+        if (max && w > Number(max[1])) return false;
+        if (min && w < Number(min[1])) return false;
+        return true;
+      },
+      media: query,
+      addEventListener(_type: string, fn: () => void) {
+        listeners.add(fn);
+      },
+      removeEventListener(_type: string, fn: () => void) {
+        listeners.delete(fn);
+      },
+      addListener(fn: () => void) {
+        listeners.add(fn);
+      },
+      removeListener(fn: () => void) {
+        listeners.delete(fn);
+      },
+      dispatchEvent: () => true,
+      onchange: null,
+    };
+  }) as typeof window.matchMedia;
+  return {
+    fire() {
+      listeners.forEach((fn) => fn());
+    },
+    listenerCount() {
+      return listeners.size;
+    },
+  };
+}
+
+describe('Webflow module', () => {
+  let restoreReady: (() => void) | undefined;
+  let restorePath: (() => void) | undefined;
+
+  beforeEach(() => {
+    document.documentElement.removeAttribute('data-wf-page');
+    if (document.body) document.body.removeAttribute('data-wf-page');
+    delete (window as any).Webflow;
+    delete (window as any).stagepass;
+    delete (globalThis as any).stagepass;
+    delete (window as any).sp;
+    delete (globalThis as any).sp;
+  });
+
+  afterEach(() => {
+    restoreReady?.();
+    restoreReady = undefined;
+    restorePath?.();
+    restorePath = undefined;
+    vi.restoreAllMocks();
+    vi.resetModules();
+  });
+
+  describe('ready()', () => {
+    it('runs immediately when Webflow.push executes now (already ready)', async () => {
+      const push = vi.fn((fn: () => void) => fn());
+      (window as any).Webflow = { push };
+      const sp = await loadWebflow();
+      const fn = vi.fn();
+      const add = vi.spyOn(document, 'addEventListener');
+      sp.webflow.ready(fn);
+      expect(push).toHaveBeenCalledTimes(1);
+      expect(fn).toHaveBeenCalledTimes(1);
+      expect(add).not.toHaveBeenCalledWith(
+        'DOMContentLoaded',
+        expect.anything(),
+        expect.anything()
+      );
+    });
+
+    it('uses Webflow.push immediately even while the document is still loading', async () => {
+      restoreReady = stubReadyState('loading');
+      const push = vi.fn((fn: () => void) => fn());
+      (window as any).Webflow = { push };
+      const sp = await loadWebflow();
+      const fn = vi.fn();
+      const add = vi.spyOn(document, 'addEventListener');
+      sp.webflow.ready(fn);
+      expect(push).toHaveBeenCalledTimes(1);
+      expect(fn).toHaveBeenCalledTimes(1);
+      expect(add).not.toHaveBeenCalledWith(
+        'DOMContentLoaded',
+        expect.anything(),
+        expect.anything()
+      );
+    });
+
+    it('queues on the pre-init Webflow array (not yet loaded)', async () => {
+      const queue: Array<() => void> = [];
+      (window as any).Webflow = queue;
+      const sp = await loadWebflow();
+      const fn = vi.fn();
+      sp.webflow.ready(fn);
+      expect(fn).not.toHaveBeenCalled();
+      expect(queue).toHaveLength(1);
+      queue[0]();
+      expect(fn).toHaveBeenCalledTimes(1);
+    });
+
+    it('falls back on DOMContentLoaded when Webflow is absent and the document is loading', async () => {
+      restoreReady = stubReadyState('loading');
+      const sp = await loadWebflow();
+      const fn = vi.fn();
+      sp.webflow.ready(fn);
+      expect(fn).not.toHaveBeenCalled();
+      document.dispatchEvent(new Event('DOMContentLoaded'));
+      expect(fn).toHaveBeenCalledTimes(1);
+    });
+
+    it('uses Webflow.push on DOMContentLoaded when Webflow appears late', async () => {
+      restoreReady = stubReadyState('loading');
+      const sp = await loadWebflow();
+      const fn = vi.fn();
+      sp.webflow.ready(fn);
+      expect(fn).not.toHaveBeenCalled();
+      const push = vi.fn((cb: () => void) => cb());
+      (window as any).Webflow = { push };
+      document.dispatchEvent(new Event('DOMContentLoaded'));
+      expect(push).toHaveBeenCalledTimes(1);
+      expect(fn).toHaveBeenCalledTimes(1);
+    });
+
+    it('falls back immediately when Webflow is absent and the document is already parsed', async () => {
+      restoreReady = stubReadyState('complete');
+      const add = vi.spyOn(document, 'addEventListener');
+      const sp = await loadWebflow();
+      const fn = vi.fn();
+      sp.webflow.ready(fn);
+      expect(fn).toHaveBeenCalledTimes(1);
+      expect(add).not.toHaveBeenCalledWith(
+        'DOMContentLoaded',
+        expect.anything(),
+        expect.anything()
+      );
+    });
+
+    it('the same handler registered twice runs once', async () => {
+      (window as any).Webflow = { push: (fn: () => void) => fn() };
+      const sp = await loadWebflow();
+      const fn = vi.fn();
+      sp.webflow.ready(fn);
+      sp.webflow.ready(fn);
+      expect(fn).toHaveBeenCalledTimes(1);
+    });
+
+    it('different handlers without keys both run', async () => {
+      (window as any).Webflow = { push: (fn: () => void) => fn() };
+      const sp = await loadWebflow();
+      const a = vi.fn();
+      const b = vi.fn();
+      sp.webflow.ready(a);
+      sp.webflow.ready(b);
+      expect(a).toHaveBeenCalledTimes(1);
+      expect(b).toHaveBeenCalledTimes(1);
+    });
+
+    it('the same key registered twice runs once even with different handlers', async () => {
+      (window as any).Webflow = { push: (fn: () => void) => fn() };
+      const sp = await loadWebflow();
+      const a = vi.fn();
+      const b = vi.fn();
+      sp.webflow.ready(a, 'widget');
+      sp.webflow.ready(b, 'widget');
+      expect(a).toHaveBeenCalledTimes(1);
+      expect(b).not.toHaveBeenCalled();
+    });
+
+    it('routes handler errors through sp.error', async () => {
+      (window as any).Webflow = { push: (fn: () => void) => fn() };
+      const sp = await loadWebflow();
+      const boom = new Error('ready boom');
+      expect(() =>
+        sp.webflow.ready(() => {
+          throw boom;
+        })
+      ).not.toThrow();
+      expect(sp.error).toHaveBeenCalledWith(boom);
+    });
+
+    it('ignores a non-function handler', async () => {
+      (window as any).Webflow = { push: vi.fn() };
+      const sp = await loadWebflow();
+      expect(() => sp.webflow.ready(null)).not.toThrow();
+      expect((window as any).Webflow.push).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('reinit()', () => {
+    it('calls destroy, ready, and ix2.init when all are present', async () => {
+      const destroy = vi.fn();
+      const ready = vi.fn();
+      const init = vi.fn();
+      const requireIx = vi.fn((name: string) => (name === 'ix2' ? { init } : null));
+      (window as any).Webflow = { destroy, ready, require: requireIx };
+      const sp = await loadWebflow();
+      sp.webflow.reinit();
+      expect(destroy).toHaveBeenCalledTimes(1);
+      expect(ready).toHaveBeenCalledTimes(1);
+      expect(requireIx).toHaveBeenCalledWith('ix2');
+      expect(init).toHaveBeenCalledTimes(1);
+      expect(destroy.mock.invocationCallOrder[0]).toBeLessThan(ready.mock.invocationCallOrder[0]);
+      expect(ready.mock.invocationCallOrder[0]).toBeLessThan(init.mock.invocationCallOrder[0]);
+    });
+
+    it('skips ix2.init when require is missing', async () => {
+      const destroy = vi.fn();
+      const ready = vi.fn();
+      (window as any).Webflow = { destroy, ready };
+      const sp = await loadWebflow();
+      expect(() => sp.webflow.reinit()).not.toThrow();
+      expect(destroy).toHaveBeenCalledTimes(1);
+      expect(ready).toHaveBeenCalledTimes(1);
+    });
+
+    it('skips ix2.init when require("ix2") has no init', async () => {
+      const requireIx = vi.fn(() => ({}));
+      (window as any).Webflow = {
+        destroy: vi.fn(),
+        ready: vi.fn(),
+        require: requireIx,
+      };
+      const sp = await loadWebflow();
+      sp.webflow.reinit();
+      expect(requireIx).toHaveBeenCalledWith('ix2');
+    });
+
+    it('is a no-op when Webflow is absent', async () => {
+      const sp = await loadWebflow();
+      expect(() => sp.webflow.reinit()).not.toThrow();
+      expect(sp.error).not.toHaveBeenCalled();
+    });
+
+    it('reports destroy/ready/require errors via sp.error and continues', async () => {
+      const ready = vi.fn();
+      const destroyErr = new Error('destroy failed');
+      const requireErr = new Error('require failed');
+      (window as any).Webflow = {
+        destroy: () => {
+          throw destroyErr;
+        },
+        ready,
+        require: () => {
+          throw requireErr;
+        },
+      };
+      const sp = await loadWebflow();
+      expect(() => sp.webflow.reinit()).not.toThrow();
+      expect(ready).toHaveBeenCalledTimes(1);
+      expect(sp.error).toHaveBeenCalledWith(destroyErr);
+      expect(sp.error).toHaveBeenCalledWith(requireErr);
+    });
+
+    it('skips missing destroy/ready methods', async () => {
+      const init = vi.fn();
+      (window as any).Webflow = { require: () => ({ init }) };
+      const sp = await loadWebflow();
+      sp.webflow.reinit();
+      expect(init).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  describe('on("breakpoint")', () => {
+    it('emits on change only and supports unsubscribe', async () => {
+      let width = 1200;
+      const media = installMatchMedia(() => width);
+      const sp = await loadWebflow();
+      const fn = vi.fn();
+      const off = sp.webflow.on('breakpoint', fn);
+      expect(fn).not.toHaveBeenCalled();
+      expect(media.listenerCount()).toBeGreaterThan(0);
+
+      width = 800;
+      media.fire();
+      expect(fn).toHaveBeenCalledTimes(1);
+      expect(fn.mock.calls[0][0]).toEqual({ name: 'tablet', maxWidth: 991 });
+
+      width = 600;
+      media.fire();
+      expect(fn.mock.calls[1][0]).toEqual({ name: 'mobile-landscape', maxWidth: 767 });
+
+      width = 320;
+      media.fire();
+      expect(fn.mock.calls[2][0]).toEqual({ name: 'mobile', maxWidth: 479 });
+
+      width = 1400;
+      media.fire();
+      expect(fn.mock.calls[3][0]).toEqual({ name: 'desktop', maxWidth: null });
+
+      off();
+      width = 800;
+      media.fire();
+      expect(fn).toHaveBeenCalledTimes(4);
+    });
+
+    it('does not emit when the band does not change', async () => {
+      let width = 1200;
+      const media = installMatchMedia(() => width);
+      const sp = await loadWebflow();
+      const fn = vi.fn();
+      sp.webflow.on('breakpoint', fn);
+      media.fire();
+      expect(fn).not.toHaveBeenCalled();
+      width = 800;
+      media.fire();
+      expect(fn).toHaveBeenCalledTimes(1);
+      media.fire();
+      expect(fn).toHaveBeenCalledTimes(1);
+    });
+
+    it('the same breakpoint handler registered twice runs once', async () => {
+      let width = 1200;
+      const media = installMatchMedia(() => width);
+      const sp = await loadWebflow();
+      const fn = vi.fn();
+      sp.webflow.on('breakpoint', fn);
+      sp.webflow.on('breakpoint', fn);
+      width = 800;
+      media.fire();
+      expect(fn).toHaveBeenCalledTimes(1);
+    });
+
+    it('unknown events return a no-op unsubscribe', async () => {
+      let width = 1200;
+      const media = installMatchMedia(() => width);
+      const sp = await loadWebflow();
+      const fn = vi.fn();
+      const off = sp.webflow.on('nope', fn);
+      expect(typeof off).toBe('function');
+      width = 800;
+      media.fire();
+      expect(fn).not.toHaveBeenCalled();
+      expect(() => off()).not.toThrow();
+    });
+
+    it('listener errors do not break other listeners', async () => {
+      let width = 1200;
+      const media = installMatchMedia(() => width);
+      const sp = await loadWebflow();
+      const boom = new Error('bp boom');
+      const second = vi.fn();
+      sp.webflow.on('breakpoint', () => {
+        throw boom;
+      });
+      sp.webflow.on('breakpoint', second);
+      width = 500;
+      expect(() => media.fire()).not.toThrow();
+      expect(sp.error).toHaveBeenCalledWith(boom);
+      expect(second).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  describe('page()', () => {
+    it('runs when data-wf-page matches', async () => {
+      document.documentElement.setAttribute('data-wf-page', 'page-home');
+      const sp = await loadWebflow();
+      const fn = vi.fn();
+      sp.webflow.page('page-home', fn);
+      expect(fn).toHaveBeenCalledTimes(1);
+    });
+
+    it('does not run when data-wf-page does not match', async () => {
+      document.documentElement.setAttribute('data-wf-page', 'page-home');
+      const sp = await loadWebflow();
+      const fn = vi.fn();
+      sp.webflow.page('page-about', fn);
+      expect(fn).not.toHaveBeenCalled();
+    });
+
+    it('falls back to body[data-wf-page] when html has none', async () => {
+      document.body.setAttribute('data-wf-page', 'from-body');
+      const sp = await loadWebflow();
+      const fn = vi.fn();
+      sp.webflow.page('from-body', fn);
+      expect(fn).toHaveBeenCalledTimes(1);
+    });
+
+    it('runs when the path matches exactly', async () => {
+      restorePath = stubPathname('/about');
+      const sp = await loadWebflow();
+      const fn = vi.fn();
+      sp.webflow.page('/about', fn);
+      expect(fn).toHaveBeenCalledTimes(1);
+    });
+
+    it('does not run when the path does not match', async () => {
+      restorePath = stubPathname('/about');
+      const sp = await loadWebflow();
+      const fn = vi.fn();
+      sp.webflow.page('/blog', fn);
+      expect(fn).not.toHaveBeenCalled();
+    });
+
+    it('treats a trailing * as a path prefix', async () => {
+      restorePath = stubPathname('/blog/hello');
+      const sp = await loadWebflow();
+      const hit = vi.fn();
+      const miss = vi.fn();
+      sp.webflow.page('/blog/*', hit);
+      sp.webflow.page('/shop/*', miss);
+      expect(hit).toHaveBeenCalledTimes(1);
+      expect(miss).not.toHaveBeenCalled();
+    });
+
+    it('matches a RegExp against the pathname', async () => {
+      restorePath = stubPathname('/team/jane');
+      const sp = await loadWebflow();
+      const fn = vi.fn();
+      sp.webflow.page(/^\/team\//, fn);
+      expect(fn).toHaveBeenCalledTimes(1);
+    });
+
+    it('does not run when a RegExp does not match the pathname', async () => {
+      restorePath = stubPathname('/team/jane');
+      const sp = await loadWebflow();
+      const fn = vi.fn();
+      sp.webflow.page(/^\/shop\//, fn);
+      expect(fn).not.toHaveBeenCalled();
+    });
+
+    it('does not treat a bare page id as a path', async () => {
+      restorePath = stubPathname('/page-home');
+      document.documentElement.setAttribute('data-wf-page', 'other');
+      const sp = await loadWebflow();
+      const fn = vi.fn();
+      sp.webflow.page('page-home', fn);
+      expect(fn).not.toHaveBeenCalled();
+    });
+
+    it('the same handler registered twice runs once', async () => {
+      document.documentElement.setAttribute('data-wf-page', 'home');
+      const sp = await loadWebflow();
+      const fn = vi.fn();
+      sp.webflow.page('home', fn);
+      sp.webflow.page('home', fn);
+      expect(fn).toHaveBeenCalledTimes(1);
+    });
+
+    it('the same key registered twice runs once', async () => {
+      document.documentElement.setAttribute('data-wf-page', 'home');
+      const sp = await loadWebflow();
+      const a = vi.fn();
+      const b = vi.fn();
+      sp.webflow.page('home', a, 'once');
+      sp.webflow.page('home', b, 'once');
+      expect(a).toHaveBeenCalledTimes(1);
+      expect(b).not.toHaveBeenCalled();
+    });
+
+    it('still claims a handler when the page does not match (never twice later)', async () => {
+      document.documentElement.setAttribute('data-wf-page', 'home');
+      const sp = await loadWebflow();
+      const fn = vi.fn();
+      sp.webflow.page('other', fn);
+      document.documentElement.setAttribute('data-wf-page', 'other');
+      sp.webflow.page('other', fn);
+      expect(fn).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('never twice (script injected twice)', () => {
+    it('keeps the first API object and does not re-run existing handlers', async () => {
+      (window as any).Webflow = { push: (fn: () => void) => fn() };
+      const sp = await loadWebflow();
+      const fn = vi.fn();
+      sp.webflow.ready(fn);
+      expect(fn).toHaveBeenCalledTimes(1);
+      const first = sp.webflow;
+      vi.resetModules();
+      (window as any).stagepass = sp;
+      (globalThis as any).stagepass = sp;
+      (window as any).sp = sp;
+      (globalThis as any).sp = sp;
+      await import('../index.ts');
+      expect(sp.webflow).toBe(first);
+      sp.webflow.ready(fn);
+      expect(fn).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  describe('registration', () => {
+    it('registers via public API without reading sp.vars', async () => {
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+      const sp = await loadWebflow();
+      expect(typeof sp.webflow.ready).toBe('function');
+      expect(typeof sp.webflow.reinit).toBe('function');
+      expect(typeof sp.webflow.page).toBe('function');
+      expect(typeof sp.webflow.on).toBe('function');
+      expect(warn).not.toHaveBeenCalledWith(
+        '[Stagepass] Core loader should be loaded before the webflow module.'
+      );
+      warn.mockRestore();
+    });
+
+    it('warns and still attaches the API without the loader', async () => {
+      vi.resetModules();
+      delete (window as any).stagepass;
+      delete (globalThis as any).stagepass;
+      delete (window as any).sp;
+      delete (globalThis as any).sp;
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+      await import('../index.ts');
+      expect(warn).toHaveBeenCalledWith(
+        '[Stagepass] Core loader should be loaded before the webflow module.'
+      );
+      expect(typeof (window as any).stagepass.webflow.ready).toBe('function');
+      warn.mockRestore();
+    });
+
+    it('registers through sp.use when present', async () => {
+      const use = vi.fn((_n: string, _v: string, factory: (api: any) => void) => {
+        const api = (window as any).stagepass;
+        factory(api);
+        return true;
+      });
+      const sp = mockLoader({ use });
+      await loadWebflow(sp);
+      expect(use).toHaveBeenCalledWith('webflow', '2.0.0', expect.any(Function));
+    });
+  });
+});

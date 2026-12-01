@@ -910,7 +910,7 @@ describe('new: dependency ranges and types vs. published versions', () => {
     const spawn = vi.fn(async (_cmd, _args, opts) => {
       const dir = path.join(opts.cwd, 'node_modules', '@stagepass', 'modules');
       await fs.outputJson(path.join(dir, 'package.json'), { name: '@stagepass/modules', version: '2.2.0' });
-      for (const id of ['inject', 'cookies', 'maintenance']) await fs.outputFile(path.join(dir, `${id}.d.ts`), 'export {};\n');
+      for (const id of ['inject', 'cookies', 'maintenance', 'webflow']) await fs.outputFile(path.join(dir, `${id}.d.ts`), 'export {};\n');
       return { code: 0 };
     });
     const { code, dir } = await run('pub-d', { siteModules: 'cookies', install: true }, {

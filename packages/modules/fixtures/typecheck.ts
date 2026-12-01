@@ -39,3 +39,14 @@ if (api.maintenance) {
   void api.maintenance.isActive();
   api.maintenance.disable();
 }
+if (api.webflow) {
+  api.webflow.ready(() => {
+    api.webflow?.reinit();
+  });
+  api.webflow.page('PAGE_ID', () => undefined);
+  const off = api.webflow.on('breakpoint', (payload) => {
+    void payload.name;
+    void payload.maxWidth;
+  });
+  off();
+}

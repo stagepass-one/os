@@ -26,7 +26,7 @@ describe('buildGuideBody', () => {
     expect(body).toContain('sp.vars');
     expect(body).toContain('sp.on(');
     expect(body).toMatch(/Never call `sp\.<module>`/);
-    for (const id of ['inject', 'cookies', 'maintenance']) {
+    for (const id of ['inject', 'cookies', 'maintenance', 'webflow']) {
       expect(body).toContain(`\`sp.${id}\`: not available; enable by`);
       expect(body).not.toContain(`### \`sp.${id}\``);
     }
@@ -39,24 +39,36 @@ describe('buildGuideBody', () => {
     expect(body).toContain('if (sp.cookies)');
     expect(body).toContain('`sp.inject`: not available');
     expect(body).toContain('`sp.maintenance`: not available');
+    expect(body).toContain('`sp.webflow`: not available');
     expect(body).not.toContain('`sp.cookies`: not available');
   });
 
-  it('all: every module documented, nothing listed as unavailable', () => {
+  it('all: bundle modules documented; webflow stays opt-in', () => {
     const body = buildGuideBody(['all']);
     expect(body).toContain('if (sp.inject)');
     expect(body).toContain('if (sp.cookies)');
     expect(body).toContain('if (sp.maintenance');
-    expect(body).not.toContain('not available');
-    expect(body).not.toContain('Modules not enabled');
+    expect(body).toContain('`sp.webflow`: not available');
+    expect(body).not.toContain('`sp.inject`: not available');
+    expect(body).not.toContain('`sp.cookies`: not available');
+    expect(body).not.toContain('`sp.maintenance`: not available');
   });
 
   it('lists unavailable modules even when only one module is disabled', () => {
     const body = buildGuideBody(['inject', 'cookies']);
     expect(body).toContain('### Modules not enabled in this project');
     expect(body).toContain('`sp.maintenance`: not available');
+    expect(body).toContain('`sp.webflow`: not available');
     expect(body).not.toContain('`sp.inject`: not available');
     expect(body).not.toContain('`sp.cookies`: not available');
+  });
+
+  it('documents webflow when it is declared', () => {
+    const body = buildGuideBody(['webflow']);
+    expect(body).toContain('sp.webflow.ready');
+    expect(body).toContain('sp.webflow.reinit');
+    expect(body).not.toContain('`sp.webflow`: not available');
+    expect(body).toContain('`sp.inject`: not available');
   });
 });
 
@@ -124,6 +136,7 @@ describe('buildStagepassGuide', () => {
     expect(cookies).toContain('sp.cookies.bake');
     expect(cookies).toContain('`sp.inject`: not available');
     expect(cookies).toContain('`sp.maintenance`: not available');
+    expect(cookies).toContain('`sp.webflow`: not available');
     expect(cookies).not.toContain('`sp.cookies`: not available');
     expect(cookies).not.toContain('\n## PHP\n');
     expect(cookies).not.toContain('load_dotenv(');
@@ -137,7 +150,8 @@ describe('buildStagepassGuide', () => {
     expect(all).toContain('if (sp.inject)');
     expect(all).toContain('if (sp.cookies)');
     expect(all).toContain('if (sp.maintenance');
-    expect(all).not.toContain('not available');
+    expect(all).toContain('`sp.webflow`: not available');
+    expect(all).not.toContain('`sp.inject`: not available');
     expect(all).toContain('\n## PHP\n');
     expect(all).toContain('load_dotenv(string $path): void');
     const phpWorkflow = all.split('## Local workflow')[1].split('## Types')[0];

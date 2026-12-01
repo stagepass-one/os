@@ -4,8 +4,8 @@ Profile-Version: 2.1
 Compatible with: `@stagepass/loader@2`, `@stagepass/modules@2`  
 Last updated: 2026-11-02
 
-This profile is for projects that use Stagepass Loader and Stagepass Modules (Injector + Cookies + Maintenance).  
-Loader must be loaded before modules as separate `<script>` tags (the loader does not auto-load modules via query parameters). Without the loader, `inject`/`cookies` still attach APIs and warn; `maintenance` skips registration.
+This profile is for projects that use Stagepass Loader and Stagepass Modules (Injector + Cookies + Maintenance; optional Webflow).  
+Loader must be loaded before modules as separate `<script>` tags (the loader does not auto-load modules via query parameters). Without the loader, `inject`/`cookies`/`webflow` still attach APIs and warn; `maintenance` skips registration.
 
 ## CDN (version pinning)
 Default embed is the Stagepass CDN major alias. Stagepass follows strict semver: no breaking changes within v2; breaking changes only in a new major (v3). `@2` on this host is a short-lived redirect, not an immutable file. Legacy `@1` sites are unaffected. Exact pin when a specific build must load.
@@ -20,7 +20,10 @@ Default embed is the Stagepass CDN major alias. Stagepass follows strict semver:
   data-stagepass-maintenance-title="We will be back soon"
   data-stagepass-maintenance-text="Please check again shortly."
 ></script>
+<script src="https://cdn.stagepass.one/modules@2/webflow.min.js"></script>
 ```
+
+`all.min.js` stays inject + cookies + maintenance. Load `webflow.min.js` separately.
 
 jsDelivr is the documented alternative, for example `https://cdn.jsdelivr.net/npm/@stagepass/loader@2/dist/loader.min.js` and `https://cdn.jsdelivr.net/npm/@stagepass/modules@2/dist/inject.min.js`. Use the full file path on each host. The Stagepass CDN has no `/dist/` segment.
 
@@ -87,6 +90,12 @@ This profile is a **superset** and already includes the full Loader contract.
   - Opt-in via `data-stagepass-maintenance="true"` on the module script tag
   - Client-side overlay only (not access protection; HTML remains in the page)
   - Does not inject `noindex` (SEO belongs to the site)
+- Webflow helpers (`webflow.min.js`, not in `all.min.js`):
+  - `sp.webflow.ready(fn, key?)` (`Webflow.push`; DOMContentLoaded fallback when Webflow.js is absent)
+  - `sp.webflow.reinit()` (`destroy` / `ready` / `ix2.init`, each guarded)
+  - `sp.webflow.on('breakpoint', fn)` (991 / 767 / 479, change only, unsubscribe)
+  - `sp.webflow.page(scope, fn, key?)` (`data-wf-page` id or path pattern)
+  - Same handler or key registered twice runs once
 
 ## Constraints (hard limits)
 - Cookies module is a utility (plus optional consent hook as a tool), not a legal consent banner.
