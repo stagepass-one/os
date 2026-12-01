@@ -2,28 +2,40 @@
 
 What is planned for the open source packages `@stagepass/cli`, `@stagepass/loader` and `@stagepass/modules`. This is a plan, not a promise: dates are estimates and can move. Work is tracked in GitHub issues; released changes are in [CHANGELOG.md](CHANGELOG.md).
 
-Last updated: 2026-11-25.
+Last updated: 2026-12-01.
 
 ## Current releases
 
 | Package | npm `latest` |
 | --- | --- |
-| `@stagepass/cli` | 2.6.0 |
-| `@stagepass/loader` | 2.5.1 |
-| `@stagepass/modules` | 2.2.2 |
+| `@stagepass/cli` | 2.7.0 |
+| `@stagepass/loader` | 2.5.2 |
+| `@stagepass/modules` | 2.2.3 |
+
+All three were released on 2026-11-26.
 
 Releases follow [RELEASING.md](RELEASING.md): stable versions go straight to the npm dist-tag `latest` after a maintainer's 2FA approval.
 
-## Now (2026-11-30 to 2026-12-13)
+## Now (2026-12-01 to 2026-12-13)
+
+- CI: make timing-sensitive tests stable on the self-hosted runner under load ([#192](https://github.com/stagepass-one/os/issues/192)).
+- Small fixes from the CLI 2.7.0 and modules reviews: `@` in an origin path, query or fragment is no longer read as credentials ([#175](https://github.com/stagepass-one/os/issues/175)); module author tests no longer swallow inject rejections ([#178](https://github.com/stagepass-one/os/issues/178)).
+
+## Done
+
+Released on 2026-11-26 as CLI 2.7.0, Loader 2.5.2 and Modules 2.2.3 (details in [CHANGELOG.md](CHANGELOG.md)):
 
 - Loader 2.5.2: the flag resolves its base URL correctly for short CDN URLs instead of requesting `/flag.min.js` at the CDN root ([#161](https://github.com/stagepass-one/os/issues/161)).
 - Default CDN embed: `loader@2` and `modules@2` without `data-stagepass-version`. A pinned version stays a documented option ([#162](https://github.com/stagepass-one/os/issues/162), [#163](https://github.com/stagepass-one/os/issues/163)).
 - Modules read `sp.vars` without triggering the flag's public API warning ([#164](https://github.com/stagepass-one/os/issues/164)).
 - CLI setup: extract the hostname from a pasted URL, drop the CDN choice prompt from `stagepass new`, fill the footer snippet with the production domain ([#168](https://github.com/stagepass-one/os/issues/168), [#169](https://github.com/stagepass-one/os/issues/169), [#170](https://github.com/stagepass-one/os/issues/170)).
-- Upgrade regression: fixture matrix of 2.2.7, 2.3.0 and 2.4.0 projects as a Docker script, required before every CLI release ([#143](https://github.com/stagepass-one/os/issues/143)).
 - Loader tests: kill the surviving mutants in the swap and session branches ([#142](https://github.com/stagepass-one/os/issues/142)).
 - Small docs rest: author box and the cachebust example in the loader npm README ([#138](https://github.com/stagepass-one/os/issues/138)).
 - CLI onboarding: recommend `stagepass build`, `watch` and `dev` before npm scripts ([#139](https://github.com/stagepass-one/os/issues/139)).
+
+Repository work, not part of a package release:
+
+- Upgrade regression: fixture matrix of 2.2.7, 2.3.0 and 2.4.0 projects as a Docker script, required before every CLI release ([#143](https://github.com/stagepass-one/os/issues/143)).
 
 ## Then (January to February 2027)
 
