@@ -34,7 +34,7 @@ If the domain argument is omitted, commands default to the current folder name. 
 
 ## Declared modules, AI guide and types
 
-Projects created or upgraded with CLI 2.2+ declare in `stagepass.json` which modules their Webflow site loads: `"modules": []`, `["cookies"]` (any of `inject`, `cookies`, `maintenance`, `webflow`) or `["all"]`. `["all"]` is inject + cookies + maintenance; add `"webflow"` when that script is on the site. `stagepass new --site <host>` and `stagepass upgrade` read this from the live site (public https GET, no cookies; regex on `<script src>` only, nothing executed): jsDelivr `/dist/…` and package-root URLs, existing unpkg URLs (still recognised so current sites keep working), plus self-hosted Stagepass build files (path or `data-stagepass-*` hint). Self-hosted matches report `cdn: "self"` for display only — `upgrade` does not rewrite those tags to CDN. Recommended new embeds and generated snippets use `https://cdn.stagepass.one/loader@2` (major alias, no `data-stagepass-version`; see [getting-started](./getting-started.md)). Pass `--cdn jsdelivr` from `stagepass new` for the jsDelivr alternative; the wizard does not ask. jsDelivr remains documented here and on the website. See [Live site detection](../packages/cli/README.md#live-site-detection). They ask you to confirm. `stagepass doctor` warns when the declared list and the live site differ.
+Projects created or upgraded with CLI 2.2+ declare in `stagepass.json` which modules their Webflow site loads: `"modules": []`, `["cookies"]` (any of `inject`, `cookies`, `maintenance`) or `["all"]`. `stagepass new --site <host>` and `stagepass upgrade` read this from the live site (public https GET, no cookies; regex on `<script src>` only, nothing executed): jsDelivr `/dist/…` and package-root URLs, existing unpkg URLs (still recognised so current sites keep working), plus self-hosted Stagepass build files (path or `data-stagepass-*` hint). Self-hosted matches report `cdn: "self"` for display only — `upgrade` does not rewrite those tags to CDN. Recommended new embeds and generated snippets use `https://cdn.stagepass.one/loader@2` (major alias, no `data-stagepass-version`; see [getting-started](./getting-started.md)). Pass `--cdn jsdelivr` from `stagepass new` for the jsDelivr alternative; the wizard does not ask. jsDelivr remains documented here and on the website. See [Live site detection](../packages/cli/README.md#live-site-detection). They ask you to confirm. `stagepass doctor` warns when the declared list and the live site differ.
 
 From that list the CLI generates `AGENTS.stagepass.md` (the `sp` API reference, plus the rest of the Stagepass guide), a short pointer in `AGENTS.md` (between `<!-- stagepass:begin -->` and `<!-- stagepass:end -->`), and `compilerOptions.types`. `.cursor/rules/stagepass.mdc` (`alwaysApply: true`, `@AGENTS.stagepass.md`) is written only when the project already has a `.cursor/` directory or you pass `--cursor-rule`.
 
@@ -42,7 +42,7 @@ From that list the CLI generates `AGENTS.stagepass.md` (the `sp` API reference, 
 { "compilerOptions": { "types": ["@stagepass/loader", "@stagepass/modules/cookies"] } }
 ```
 
-`@stagepass/loader` types `sp` / `window.stagepass`; `@stagepass/modules/inject`, `/cookies`, `/maintenance`, `/webflow` add one module each, and `@stagepass/modules` adds all of them. See [`packages/cli/README.md`](../packages/cli/README.md) for details.
+`@stagepass/loader` types `sp` / `window.stagepass`; `@stagepass/modules/inject`, `/cookies`, `/maintenance` add one module each, and `@stagepass/modules` adds all of them (unchanged from 2.0). See [`packages/cli/README.md`](../packages/cli/README.md) for details.
 
 Published `@stagepass/loader` 2.5.0 `global.d.ts` augments `Window` with `sp` and `stagepass` (both `StagepassAPI`, including `resolveLocalUrl`, `vars`, and `log`) and declares global `var sp` / `var stagepass`. `stagepass new` and `stagepass upgrade` write `compilerOptions.types` including `@stagepass/loader`. The scaffold `src/main.ts` still uses a narrow manual cast for `sp.log`. The official types are wider.
 
@@ -79,7 +79,7 @@ Scaffold a lean Webflow project (TypeScript + SCSS by default). Flags for every 
 | `--styles scss\|css` | Styles (default: `scss`) |
 | `--modules` / `--no-modules` | Include `@stagepass/modules` (npm, types) |
 | `--site <host>` | Live Webflow site to detect loaded modules from (https); also sets `origin` in `stagepass.json`. Must match `--staging` when both are set. |
-| `--site-modules <list>` | Modules the site loads: `none`, `all`, or `inject,cookies,maintenance,webflow` |
+| `--site-modules <list>` | Modules the site loads: `none`, `all`, or `inject,cookies,maintenance` |
 | `--staging <domain>` | Staging hostname written to `stagepass.json` as `origin` (wizard suggests `<name>.webflow.io`). Pasted `http(s)://` URLs are normalised to the hostname. |
 | `--production <domain>` | Optional production hostname written to `stagepass.json`. Pasted URLs are normalised the same way. A concrete host also fills footer snippet `data-src` / `data-href`. Skipping production prints a short `stagepass link --origin` hint. |
 | `--cdn stagepass\|jsdelivr` | CDN for Webflow snippets, stored as `cdn` in `stagepass.json`. Default `stagepass` (major alias `@2` on `cdn.stagepass.one`). The wizard does not ask; pass `--cdn jsdelivr` to opt in. Upgrade reads the stored value. |
@@ -137,7 +137,7 @@ The document root is the folder that contains `api/`. Caddy sets `root *` to the
 
 * `--dry-run`: show changes without writing any file
 * `--site <host>`: live Webflow site to detect loaded modules from (https)
-* `--site-modules <list>`: modules the site loads (`none`, `all`, or `inject,cookies,maintenance,webflow`)
+* `--site-modules <list>`: modules the site loads (`none`, `all`, or `inject,cookies,maintenance`)
 * `--skip-site`: do not fetch the live site
 * `-y, --yes`: non-interactive; accept detected or existing modules, replace an unmodified `scripts/build.mjs`, and replace a hand-edited `AGENTS.stagepass.md`. Required for those replacements when there is no TTY.
 * `--target <version>`: docs often say `--version`; the CLI rewrites that to `--target` so it does not collide with `stagepass --version`

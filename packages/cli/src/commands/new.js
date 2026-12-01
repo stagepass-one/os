@@ -341,7 +341,7 @@ export async function resolveNewOptions(nameArg, options = {}, deps = {}) {
         while (siteModules === undefined) {
           const raw = await ask(
             rl,
-            'Modules your Webflow site loads (none | all | inject,cookies,maintenance,webflow)',
+            'Modules your Webflow site loads (none | all | inject,cookies,maintenance)',
             detected ? formatModules(detected) : 'none'
           );
           const parsed = normalizeModulesList(raw);

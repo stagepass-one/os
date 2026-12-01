@@ -293,7 +293,7 @@ export async function resolveUpgradeModules(input, deps) {
   }
   for (let attempt = 0; attempt < 3; attempt++) {
     const answer = await deps.ask(
-      'Modules your Webflow site loads (none | all | inject,cookies,maintenance,webflow)',
+      'Modules your Webflow site loads (none | all | inject,cookies,maintenance)',
       candidate ? formatModules(candidate) : 'none'
     );
     const parsed = normalizeModulesList(answer);

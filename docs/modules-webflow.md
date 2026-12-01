@@ -2,14 +2,15 @@
 
 Package: `@stagepass/modules`. Script: `webflow.min.js`.
 
-Load it as its **own** script tag after `loader.min.js`. It is **not** part of `all.min.js` (that bundle stays inject, cookies, and maintenance).
+**Unreleased.** `webflow.min.js` is in this repo and is **not** on today's `modules@2` CDN or the current npm package. The file ships with the next `@stagepass/modules` release. After that release, load it as a **manual** script tag after `loader.min.js` (no CLI flag). It is **not** part of `all.min.js` (that bundle stays inject, cookies, and maintenance).
 
 ```html
 <script src="https://cdn.stagepass.one/loader@2"></script>
+<!-- After the next @stagepass/modules release (404 on today's modules@2): -->
 <script src="https://cdn.stagepass.one/modules@2/webflow.min.js"></script>
 ```
 
-jsDelivr alternative: `https://cdn.jsdelivr.net/npm/@stagepass/modules@2/dist/webflow.min.js`.
+jsDelivr after that same release: `https://cdn.jsdelivr.net/npm/@stagepass/modules@2/dist/webflow.min.js`.
 
 Without the loader, the module still attaches `sp.webflow` and warns. Guard calls: `if (sp.webflow) { … }`.
 
@@ -100,7 +101,5 @@ sp.webflow.page('/blog/*', () => {
 ```json
 { "compilerOptions": { "types": ["@stagepass/loader", "@stagepass/modules/webflow"] } }
 ```
-
-`stagepass.json` can list `"webflow"` next to other modules. `"all"` still means inject + cookies + maintenance (`all.min.js`); add `"webflow"` explicitly when that script is on the site.
 
 See [modules.md](./modules.md) for the other modules.

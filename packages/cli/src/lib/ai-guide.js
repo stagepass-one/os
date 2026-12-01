@@ -135,23 +135,6 @@ if (sp.maintenance && !sp.maintenance.isActive()) {
 \`\`\`
 
 API: \`enable({ title?, text? })\`, \`disable()\`, \`isActive()\`. Developer sessions see a badge instead of the overlay. This is a visual overlay, not access protection.`,
-  webflow: `### Module: webflow (\`sp.webflow\`)
-
-Webflow script tag: \`https://cdn.stagepass.one/modules@2/webflow.min.js\` after the loader (exact pin optional: \`modules@${SNIPPET_MODULES_VERSION}/webflow.min.js\`). Not included in \`all.min.js\`.
-
-\`\`\`ts
-if (sp.webflow) {
-  sp.webflow.ready(() => {
-    // Webflow.js is ready, or DOMContentLoaded if Webflow.js is absent
-  });
-  sp.webflow.page('PAGE_ID', () => { /* this Webflow page only */ });
-  sp.webflow.reinit(); // after injecting CMS/list content
-  const off = sp.webflow.on('breakpoint', ({ name, maxWidth }) => { /* … */ });
-  off();
-}
-\`\`\`
-
-API: \`ready(fn, key?)\` (\`Webflow.push\` semantics; DOMContentLoaded fallback when Webflow is absent), \`reinit()\` (\`destroy\` / \`ready\` / \`ix2.init\`, each guarded), \`page(scope, fn, key?)\` (\`data-wf-page\` id or path pattern), \`on('breakpoint', fn)\` (991 / 767 / 479, change only, returns unsubscribe). The same handler or key registered twice runs once.`,
 };
 
 function unavailableLine(id) {

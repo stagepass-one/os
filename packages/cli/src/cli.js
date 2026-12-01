@@ -328,7 +328,7 @@ export function createProgram(deps = {}) {
     .option('--dry-run', 'Show changes without writing any file')
     .option('--cursor-rule', 'Write .cursor/rules/stagepass.mdc even when .cursor/ is absent')
     .option('--site <host>', 'Live Webflow site to detect loaded modules from (https)')
-    .option('--site-modules <list>', 'Modules the site loads: none, all, or inject,cookies,maintenance,webflow')
+    .option('--site-modules <list>', 'Modules the site loads: none, all, or inject,cookies,maintenance')
     .option('--skip-site', 'Do not fetch the live site')
     .option('-y, --yes', 'Non-interactive; accept detected or existing modules and replace an unmodified scripts/build.mjs')
     .option(
@@ -388,7 +388,7 @@ export function createProgram(deps = {}) {
     .option('--site <host>', 'Live Webflow site to detect loaded modules from (https); also sets staging origin')
     .option('--staging <domain>', 'Staging hostname written to stagepass.json as origin')
     .option('--production <domain>', 'Optional production hostname written to stagepass.json')
-    .option('--site-modules <list>', 'Modules the site loads: none, all, or inject,cookies,maintenance,webflow')
+    .option('--site-modules <list>', 'Modules the site loads: none, all, or inject,cookies,maintenance')
     .option('--php', 'Enable PHP (api/ boilerplate + php_fastcgi on link)')
     .option('--no-php', 'Disable PHP for this project (default)')
     .option('--php-examples', 'Deprecated: sample actions ship with --php under api/actions/')

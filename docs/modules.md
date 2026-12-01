@@ -2,17 +2,16 @@
 
 Package: `@stagepass/modules`. Load modules as **separate script tags** after `loader.min.js`. The loader does not auto-load modules via query parameters.
 
-Modules depend on the **Loader** at runtime (they use `sp.vars` / `stagepass.vars`). Load the loader script before any module script. `inject`, `cookies`, and `webflow` still attach their APIs without the loader (and warn); `maintenance` skips registration without the loader. For npm users, `@stagepass/modules` lists `@stagepass/loader` as a peer dependency: install the loader when you install modules.
+Modules depend on the **Loader** at runtime (they use `sp.vars` / `stagepass.vars`). Load the loader script before any module script. `inject` and `cookies` still attach their APIs without the loader (and warn); `maintenance` skips registration without the loader. After the next modules release, `webflow` attaches the same way as `inject`/`cookies`. For npm users, `@stagepass/modules` lists `@stagepass/loader` as a peer dependency: install the loader when you install modules.
 
 ```html
 <script src="https://cdn.stagepass.one/loader@2"></script>
 <script src="https://cdn.stagepass.one/modules@2/inject.min.js"></script>
 <script src="https://cdn.stagepass.one/modules@2/cookies.min.js"></script>
 <script src="https://cdn.stagepass.one/modules@2/maintenance.min.js"></script>
-<script src="https://cdn.stagepass.one/modules@2/webflow.min.js"></script>
 ```
 
-Or the combined bundle: `https://cdn.stagepass.one/modules@2/all.min.js` (inject, cookies, and maintenance only). Load `webflow.min.js` as its own tag. Default embeds use the major alias; an exact pin stays optional (see [loader.md](./loader.md#version-pinning)). jsDelivr is the documented alternative, with full `/dist/` paths such as `https://cdn.jsdelivr.net/npm/@stagepass/modules@2/dist/inject.min.js`.
+Or the combined bundle: `https://cdn.stagepass.one/modules@2/all.min.js` (inject, cookies, and maintenance only). Unreleased `webflow.min.js` is not on today's `modules@2` CDN; it ships with the next `@stagepass/modules` release. Load it then as a manual script tag (no CLI flag). Default embeds use the major alias; an exact pin stays optional (see [loader.md](./loader.md#version-pinning)). jsDelivr is the documented alternative, with full `/dist/` paths such as `https://cdn.jsdelivr.net/npm/@stagepass/modules@2/dist/inject.min.js`.
 
 Published modules **2.2.3** declares peer `@stagepass/loader` `>=2.0.0 || >=2.3.0-beta.0` (so a 2.3 loader prerelease satisfies it; prereleases never match a plain `>=2.0.0`).
 
@@ -40,8 +39,9 @@ Published modules **2.2.3** declares peer `@stagepass/loader` `>=2.0.0 || >=2.3.
 * Not access protection; does not inject `noindex`
 * Include as a separate script tag after `loader.min.js`
 
-**Webflow Module** (`webflow.min.js`) — [full page](./modules-webflow.md)
+**Webflow Module** (unreleased `webflow.min.js`) — [full page](./modules-webflow.md)
 
+* CDN and npm file available from the next `@stagepass/modules` release; load as a manual script tag (no CLI flag)
 * `sp.webflow.ready` (`Webflow.push`; DOMContentLoaded fallback when Webflow.js is absent)
 * `sp.webflow.reinit` after dynamically inserted content (`destroy` / `ready` / `ix2.init`, guarded)
 * Breakpoints as events (991 / 767 / 479, change only, unsubscribe)
@@ -191,7 +191,7 @@ Visitors without a Stagepass session see the overlay. Developers with an active 
 
 ## Webflow helpers
 
-See **[modules-webflow.md](./modules-webflow.md)** for `sp.webflow` (`ready`, `reinit`, `on('breakpoint')`, `page`).
+Unreleased. See **[modules-webflow.md](./modules-webflow.md)** for `sp.webflow` (`ready`, `reinit`, `on('breakpoint')`, `page`). The CDN/npm file ships with the next `@stagepass/modules` release.
 
 ## Declared modules in projects
 

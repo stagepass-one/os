@@ -11,7 +11,7 @@ npm install @stagepass/loader@2 @stagepass/modules@2
 ```
 
 `@stagepass/loader` should be loaded first.  
-Without the loader, `inject`, `cookies`, and `webflow` still attach their APIs and warn; `maintenance` skips registration.  
+Without the loader, `inject` and `cookies` still attach their APIs and warn; `maintenance` skips registration. After the next modules release, `webflow` attaches the same way as `inject`/`cookies`.  
 `@stagepass/modules` declares `@stagepass/loader` as a peer dependency (`>=2.0.0`).
 
 ## CDN Usage
@@ -28,7 +28,6 @@ Default embed is the Stagepass CDN major alias. Stagepass follows strict semver:
   data-stagepass-maintenance-title="We will be back soon"
   data-stagepass-maintenance-text="Please check again shortly."
 ></script>
-<script src="https://cdn.stagepass.one/modules@2/webflow.min.js"></script>
 ```
 
 Or load the bundled three (inject, cookies, maintenance):
@@ -38,11 +37,11 @@ Or load the bundled three (inject, cookies, maintenance):
 <script src="https://cdn.stagepass.one/modules@2/all.min.js"></script>
 ```
 
-`webflow.min.js` is not in `all.min.js`; include it as its own tag.
+Unreleased `webflow.min.js` is not in `all.min.js` and is not on today's `modules@2` CDN. It ships with the next `@stagepass/modules` release; include it then as a manual script tag (no CLI flag).
 
 jsDelivr is the documented alternative, with full `/dist/` paths such as `https://cdn.jsdelivr.net/npm/@stagepass/loader@2/dist/loader.min.js` and `https://cdn.jsdelivr.net/npm/@stagepass/modules@2/dist/inject.min.js`.
 
-Published files: `dist/inject.min.js`, `dist/cookies.min.js`, `dist/maintenance.min.js`, `dist/webflow.min.js`, `dist/all.min.js` (`all.min.js` is inject + cookies + maintenance).
+Published files today: `dist/inject.min.js`, `dist/cookies.min.js`, `dist/maintenance.min.js`, `dist/all.min.js`. The next modules release also publishes `dist/webflow.min.js` (`all.min.js` stays inject + cookies + maintenance).
 
 ## Available Modules
 
@@ -160,9 +159,9 @@ sp.maintenance.isActive(); // true
 sp.maintenance.disable();
 ```
 
-### Webflow (`webflow.min.js`)
+### Webflow (`webflow.min.js`, unreleased)
 
-Registers `sp.webflow`. Not included in `all.min.js`. Full docs: [modules-webflow.md](../../docs/modules-webflow.md).
+Registers `sp.webflow`. Not included in `all.min.js`. The CDN and npm file ship with the next `@stagepass/modules` release; load it as a manual script tag (no CLI flag). Full docs: [modules-webflow.md](../../docs/modules-webflow.md).
 
 ```js
 if (sp.webflow) {

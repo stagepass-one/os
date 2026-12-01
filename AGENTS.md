@@ -154,11 +154,10 @@ We use a monorepo workspace structure to manage these distinct packages:
     <script src="https://cdn.stagepass.one/modules@2/inject.min.js"></script>
     <script src="https://cdn.stagepass.one/modules@2/cookies.min.js"></script>
     <script src="https://cdn.stagepass.one/modules@2/maintenance.min.js"></script>
-    <script src="https://cdn.stagepass.one/modules@2/webflow.min.js"></script>
     ```
-    `all.min.js` does not include `webflow`.
--   **Important:** Core loader should be loaded first. Without it, `inject`/`cookies`/`webflow` still attach APIs and warn; `maintenance` skips registration.
--   **Module Registration:** Modules register via `stagepass.use(...)` when available (e.g. `sp.inject`, `sp.cookies` / `sp.cookie`, `sp.maintenance`, `sp.webflow`)
+    Unreleased: `webflow.min.js` is not in `all.min.js` and is not on today's `modules@2` CDN. It ships with the next `@stagepass/modules` release; include it as a manual script tag after the loader then (no CLI flag).
+-   **Important:** Core loader should be loaded first. Without it, `inject`/`cookies` still attach APIs and warn; `maintenance` skips registration. After the next modules release, `webflow` attaches the same way as `inject`/`cookies`.
+-   **Module Registration:** Modules register via `stagepass.use(...)` when available (e.g. `sp.inject`, `sp.cookies` / `sp.cookie`, `sp.maintenance`; `sp.webflow` after the next modules release)
 -   **Global Variable:** `sp` is preferred; `stagepass` and `window.stagepass` remain available; optional `data-stagepass-alias`
 -   **Version pinning:** Default Stagepass CDN embed is the major alias (`https://cdn.stagepass.one/loader@2`, `https://cdn.stagepass.one/modules@2/...`). Exact pin when needed (e.g. `https://cdn.stagepass.one/loader@2.5.1/loader.min.js`). `@2` on this host is a short-lived redirect, not an immutable file. jsDelivr is the documented alternative (`https://cdn.jsdelivr.net/npm/@stagepass/loader@2/dist/loader.min.js`); that host may cache `@2` briefly and can be purged at `https://purge.jsdelivr.net/npm/@stagepass/loader@2/dist/loader.min.js`. See docs "Version pinning".
 

@@ -15,8 +15,6 @@ describe('normalizeModulesList', () => {
     ['[]', []],
     ['cookies', ['cookies']],
     ['maintenance, inject cookies', ['inject', 'cookies', 'maintenance']],
-    ['webflow', ['webflow']],
-    ['cookies, webflow', ['cookies', 'webflow']],
     [['cookies', 'cookies'], ['cookies']],
     ['all', ['all']],
     [['ALL'], ['all']],
@@ -34,7 +32,6 @@ describe('typesForModules', () => {
   it('none, single, all', () => {
     expect(typesForModules([], { modulesDependency: true })).toEqual(['@stagepass/loader']);
     expect(typesForModules(['cookies'], { modulesDependency: true })).toEqual(['@stagepass/loader', '@stagepass/modules/cookies']);
-    expect(typesForModules(['webflow'], { modulesDependency: true })).toEqual(['@stagepass/loader', '@stagepass/modules/webflow']);
     expect(typesForModules(['all'], { modulesDependency: true })).toEqual(['@stagepass/loader', '@stagepass/modules']);
     expect(typesForModules(['all'], { modulesDependency: false })).toEqual(['@stagepass/loader']);
   });

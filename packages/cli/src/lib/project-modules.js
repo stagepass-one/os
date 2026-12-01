@@ -6,13 +6,10 @@
  * list is the source of truth for AI guidance and TypeScript types.
  */
 
-/** Modules shipped in `dist/all.min.js`. `["all"]` expands to this list. */
-export const BUNDLE_MODULE_IDS = Object.freeze(['inject', 'cookies', 'maintenance']);
-
 /** Individual module ids (each has `modules/dist/<id>.min.js`). */
-export const MODULE_IDS = Object.freeze(['inject', 'cookies', 'maintenance', 'webflow']);
+export const MODULE_IDS = Object.freeze(['inject', 'cookies', 'maintenance']);
 
-/** Accepted values in the declared list (`all` = the all.min.js bundle). */
+/** Accepted values in the declared list (`all` = every module). */
 export const MODULE_CHOICES = Object.freeze([...MODULE_IDS, 'all']);
 
 /**
@@ -62,7 +59,7 @@ export function normalizeModulesList(value) {
  * @returns {string[]}
  */
 export function expandModules(modules) {
-  if (modules.includes('all')) return [...BUNDLE_MODULE_IDS];
+  if (modules.includes('all')) return [...MODULE_IDS];
   return MODULE_IDS.filter((id) => modules.includes(id));
 }
 

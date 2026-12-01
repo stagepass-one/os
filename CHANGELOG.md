@@ -18,14 +18,10 @@ Packages are versioned independently: `@stagepass/cli`, `@stagepass/loader`, `@s
 
 ### `@stagepass/modules`
 
-- Webflow module (`webflow.min.js`, not in `all.min.js`): `sp.webflow.ready` (`Webflow.push`, DOMContentLoaded fallback when Webflow.js is absent), `reinit` (`destroy` / `ready` / `ix2.init`, guarded), `on('breakpoint')` (991 / 767 / 479, change only), `page` (`data-wf-page` or path pattern). Same handler or key registered twice runs once. Types: `@stagepass/modules/webflow` (#133, #129).
+- Unreleased Webflow module (`webflow.min.js`, not in `all.min.js`): `sp.webflow.ready` (`Webflow.push`, DOMContentLoaded fallback when Webflow.js is absent), `reinit` (`destroy` / `ready` / `ix2.init`, guarded), `on('breakpoint')` (991 / 767 / 479, change only), `page` (`data-wf-page` or path pattern). Same handler or key registered twice runs once. Types: `@stagepass/modules/webflow`. The CDN and npm file ship with the next `@stagepass/modules` release; load it as a manual script tag (no CLI flag) (#133, #129).
 - CI gzip budget: any individual module file over 2.5 KB gzip fails the test workflow (#133, #129).
 - Cookies: `sp.cookies.on('bake' | 'throw', fn)` (also on `sp.cookie`) returns an unsubscribe function. Fires after a successful write/delete (including queued bakes flushed by consent, and each cookie in `throwAll`). Listener errors do not break the operation.
 - The peer range is now `>=2.0.0 || >=2.3.0-beta.0`, so the 2.3 loader prerelease satisfies it (prereleases never match a plain `>=2.0.0`). Ships with the next modules release; 2.2.0 is unchanged.
-
-### `@stagepass/cli`
-
-- Declared modules accept `webflow`. `["all"]` still expands to inject, cookies, maintenance (`all.min.js`); add `"webflow"` when that script is on the site (#133, #129).
 
 ### Repo
 

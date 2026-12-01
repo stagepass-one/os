@@ -15,26 +15,6 @@
     "README.md",
     "LICENSE"
   ],
-  "exports": {
-    ".": {
-      "types": "./global.d.ts",
-      "default": "./dist/all.min.js"
-    },
-    "./inject": {
-      "types": "./inject.d.ts"
-    },
-    "./cookies": {
-      "types": "./cookies.d.ts"
-    },
-    "./maintenance": {
-      "types": "./maintenance.d.ts"
-    },
-    "./webflow": {
-      "types": "./webflow.d.ts"
-    },
-    "./dist/*": "./dist/*",
-    "./package.json": "./package.json"
-  },
   "scripts": {
     "build": "tsup",
     "dev": "tsup --watch",

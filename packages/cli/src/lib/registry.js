@@ -10,7 +10,7 @@
 import fs from 'fs-extra';
 import path from 'node:path';
 import { defaultExec } from './exec.js';
-import { BUNDLE_MODULE_IDS } from './project-modules.js';
+import { MODULE_IDS } from './project-modules.js';
 import { SNIPPET_LOADER_VERSION } from './cdn-base.js';
 
 /** Major range used for new npm dependencies (matches the 2.x line used in CDN pins). */
@@ -164,7 +164,7 @@ export function rangeHasPerModuleTypes(versions, range) {
 export async function installedHasPerModuleTypes(cwd, fse = fs) {
   const dir = path.join(cwd, 'node_modules', '@stagepass', 'modules');
   if (!(await fse.pathExists(path.join(dir, 'package.json')))) return null;
-  for (const id of BUNDLE_MODULE_IDS) {
+  for (const id of MODULE_IDS) {
     if (!(await fse.pathExists(path.join(dir, `${id}.d.ts`)))) return false;
   }
   return true;
