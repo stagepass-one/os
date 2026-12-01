@@ -290,6 +290,36 @@ describe('Webflow module', () => {
       expect(requireIx).toHaveBeenCalledWith('ix2');
     });
 
+    it('does not call sp.error when require("ix2") returns undefined', async () => {
+      const destroy = vi.fn();
+      const ready = vi.fn();
+      (window as any).Webflow = {
+        destroy,
+        ready,
+        require: () => undefined,
+      };
+      const sp = await loadWebflow();
+      expect(() => sp.webflow.reinit()).not.toThrow();
+      expect(destroy).toHaveBeenCalledTimes(1);
+      expect(ready).toHaveBeenCalledTimes(1);
+      expect(sp.error).not.toHaveBeenCalled();
+    });
+
+    it('does not call sp.error when require("ix2") returns null', async () => {
+      const destroy = vi.fn();
+      const ready = vi.fn();
+      (window as any).Webflow = {
+        destroy,
+        ready,
+        require: () => null,
+      };
+      const sp = await loadWebflow();
+      expect(() => sp.webflow.reinit()).not.toThrow();
+      expect(destroy).toHaveBeenCalledTimes(1);
+      expect(ready).toHaveBeenCalledTimes(1);
+      expect(sp.error).not.toHaveBeenCalled();
+    });
+
     it('is a no-op when Webflow is absent', async () => {
       const sp = await loadWebflow();
       expect(() => sp.webflow.reinit()).not.toThrow();
@@ -440,6 +470,21 @@ describe('Webflow module', () => {
       expect(fn).toHaveBeenCalledTimes(1);
     });
 
+    it('treats a throwing data-wf-page read as an empty page id', async () => {
+      const html = vi.spyOn(document.documentElement, 'getAttribute').mockImplementation(() => {
+        throw new Error('html data-wf-page');
+      });
+      const body = vi.spyOn(document.body, 'getAttribute').mockImplementation(() => {
+        throw new Error('body data-wf-page');
+      });
+      const sp = await loadWebflow();
+      const fn = vi.fn();
+      expect(() => sp.webflow.page('', fn)).not.toThrow();
+      expect(fn).toHaveBeenCalledTimes(1);
+      expect(html).toHaveBeenCalled();
+      expect(body).not.toHaveBeenCalled();
+    });
+
     it('runs when the path matches exactly', async () => {
       restorePath = stubPathname('/about');
       const sp = await loadWebflow();
@@ -581,6 +626,33 @@ describe('Webflow module', () => {
       const sp = mockLoader({ use });
       await loadWebflow(sp);
       expect(use).toHaveBeenCalledWith('webflow', '2.0.0', expect.any(Function));
+    });
+
+    it('does not warn when only sp.env is present (no sp.use)', async () => {
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+      const sp: any = { env: () => 'production' };
+      await loadWebflow(sp);
+      expect(warn).not.toHaveBeenCalledWith(
+        '[Stagepass] Core loader should be loaded before the webflow module.'
+      );
+      expect(typeof sp.webflow.ready).toBe('function');
+      warn.mockRestore();
+    });
+
+    it('does not warn when only sp.use is present (no sp.env)', async () => {
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+      const sp: any = {
+        use: (_name: string, _version: string, factory: (api: any) => void) => {
+          factory(sp);
+          return true;
+        },
+      };
+      await loadWebflow(sp);
+      expect(warn).not.toHaveBeenCalledWith(
+        '[Stagepass] Core loader should be loaded before the webflow module.'
+      );
+      expect(typeof sp.webflow.ready).toBe('function');
+      warn.mockRestore();
     });
   });
 });
