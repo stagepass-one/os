@@ -185,7 +185,7 @@ With an active session (or debug), the loader warns when two tagged assets resol
 ## Related Packages
 
 - `@stagepass/cli`: creates and manages `.sp` infrastructure.
-- `@stagepass/modules`: optional modules that extend the loader (`inject`, `cookies`, `maintenance`).
+- `@stagepass/modules`: optional modules that extend the loader (`inject`, `cookies`, `maintenance`). Unreleased `webflow.min.js` ships with the next modules release (separate file, not in `all.min.js`).
 
 ## Repository
 

@@ -17,3 +17,5 @@ if (sp.consent) {
 void sp.inject;
 // @ts-expect-error maintenance module is not declared in this project
 void sp.maintenance;
+// @ts-expect-error webflow module is not declared in this project
+void sp.webflow;

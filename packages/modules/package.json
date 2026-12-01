@@ -11,15 +11,17 @@
     "inject.d.ts",
     "cookies.d.ts",
     "maintenance.d.ts",
+    "webflow.d.ts",
     "README.md",
     "LICENSE"
   ],
   "scripts": {
     "build": "tsup",
     "dev": "tsup --watch",
-    "test": "vitest run && npm run typecheck",
+    "test": "vitest run && npm run typecheck && npm run size",
     "test:watch": "vitest",
-    "typecheck": "tsc --noEmit -p fixtures/tsconfig.json && tsc --noEmit -p fixtures/tsconfig.cookies.json && tsc --noEmit -p fixtures/tsconfig.none.json && tsc --noEmit -p fixtures/tsconfig.nodenext.json && tsc --noEmit -p fixtures/nodenext-cjs/tsconfig.json"
+    "size": "node scripts/check-module-size.mjs",
+    "typecheck": "tsc --noEmit -p fixtures/tsconfig.json && tsc --noEmit -p fixtures/tsconfig.cookies.json && tsc --noEmit -p fixtures/tsconfig.webflow.json && tsc --noEmit -p fixtures/tsconfig.none.json && tsc --noEmit -p fixtures/tsconfig.nodenext.json && tsc --noEmit -p fixtures/nodenext-cjs/tsconfig.json"
   },
   "keywords": [
     "stagepass",

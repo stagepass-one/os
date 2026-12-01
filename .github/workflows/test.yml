@@ -35,6 +35,9 @@ jobs:
       - name: Build packages
         run: npm run build
 
+      - name: Check module gzip size budget
+        run: node packages/modules/scripts/check-module-size.mjs
+
       - name: Run CLI tests
         run: npm test --workspace=packages/cli
 

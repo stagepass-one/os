@@ -14,3 +14,5 @@ sp.on('session', ({ active, swap }) => {
 void sp.cookies;
 // @ts-expect-error inject module is not declared
 void sp.inject;
+// @ts-expect-error webflow module is not declared
+void sp.webflow;
