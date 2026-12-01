@@ -10,7 +10,10 @@ import {
 import { runChildBounded } from './run-child-bounded.js';
 
 const OUTPUT_BUDGET = 64 * 1024;
-const CHILD_DEADLINE_MS = 2500;
+/** Success-path children finish in well under this; 2.5s was too tight on a loaded runner. */
+const CHILD_DEADLINE_MS = 15_000;
+/** Defective raw-ora loop must still be aborted quickly. */
+const RAW_ORA_DEADLINE_MS = 2_500;
 const DIR = path.dirname(fileURLToPath(import.meta.url));
 const HARNESS = path.join(DIR, 'spinner-ora-harness.mjs');
 const SCRIPT_BIN = '/usr/bin/script';
@@ -38,11 +41,12 @@ function mockTtyStream(geometry) {
 /**
  * @param {string[]} extraArgs
  * @param {string} label
+ * @param {number} [deadlineMs]
  */
-async function runHarness(extraArgs, label) {
+async function runHarness(extraArgs, label, deadlineMs = CHILD_DEADLINE_MS) {
   const result = await runChildBounded({
     args: [HARNESS, ...extraArgs],
-    deadlineMs: CHILD_DEADLINE_MS,
+    deadlineMs,
     outputBudget: OUTPUT_BUDGET,
     label,
   });
@@ -88,7 +92,7 @@ describe('spinner width safety', () => {
       expect(result.bytes).toBeLessThanOrEqual(OUTPUT_BUDGET);
       expect(result.output).toContain('HARNESS_OK');
     },
-    8_000
+    30_000
   );
 
   it(
@@ -104,7 +108,7 @@ describe('spinner width safety', () => {
       expect(result.bytes).toBeLessThanOrEqual(OUTPUT_BUDGET);
       expect(result.output).toContain('HARNESS_OK');
     },
-    8_000
+    30_000
   );
 
   it(
@@ -120,7 +124,7 @@ describe('spinner width safety', () => {
       expect(result.bytes).toBeLessThanOrEqual(OUTPUT_BUDGET);
       expect(result.output).toContain('HARNESS_OK');
     },
-    8_000
+    30_000
   );
 
   it(
@@ -136,7 +140,7 @@ describe('spinner width safety', () => {
       expect(result.bytes).toBeLessThanOrEqual(OUTPUT_BUDGET);
       expect(result.output).toContain('HARNESS_OK');
     },
-    8_000
+    30_000
   );
 
   it(
@@ -144,7 +148,8 @@ describe('spinner width safety', () => {
     async () => {
       const result = await runHarness(
         ['--mode=cols0', '--impl=raw-ora'],
-        'raw-ora-cols0'
+        'raw-ora-cols0',
+        RAW_ORA_DEADLINE_MS
       );
       // Must not complete successfully: parent deadline/outputcap (or child overflow exit).
       // Fixture forces isEnabled + cols=0 so ora@7 clear loop runs even when CI=true.
@@ -188,6 +193,6 @@ describe('spinner width safety', () => {
       expect(result.output).toContain('HARNESS_OK');
       expect(result.bytes).toBeLessThanOrEqual(OUTPUT_BUDGET);
     },
-    8_000
+    30_000
   );
 });

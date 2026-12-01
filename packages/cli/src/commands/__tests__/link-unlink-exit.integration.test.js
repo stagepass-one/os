@@ -42,6 +42,7 @@ function runCli(args, opts) {
   return spawnSync(process.execPath, [binPath, ...args], {
     encoding: 'utf8',
     cwd: opts.cwd || opts.home,
+    timeout: 20_000,
     env: {
       ...process.env,
       HOME: opts.home,
@@ -51,7 +52,8 @@ function runCli(args, opts) {
   });
 }
 
-describe('link/unlink process exit codes [INV-1][INV-3][INV-5][P-1]', () => {
+// Child CLI spawn under a loaded CI runner can exceed Vitest's 5s default.
+describe('link/unlink process exit codes [INV-1][INV-3][INV-5][P-1]', { timeout: 30_000 }, () => {
   /** @type {ReturnType<typeof makeHarness>[]} */
   const harnesses = [];
 

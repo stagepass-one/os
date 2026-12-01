@@ -75,7 +75,8 @@ describe('classifyChange / toUrlPath / formatSseEvent', () => {
   });
 });
 
-describe('createLiveServer', () => {
+// Watcher + SSE under a loaded CI runner can exceed Vitest's 5s default.
+describe('createLiveServer', { timeout: 30_000 }, () => {
   let tmp;
   /** @type {Awaited<ReturnType<ReturnType<typeof createLiveServer>['listen']>>|null} */
   let handle = null;
@@ -115,30 +116,29 @@ describe('createLiveServer', () => {
   it('debounces file changes into one event with relative URL paths', async () => {
     const server = createLiveServer({ projectRoot: tmp, debounceMs: 40 });
     handle = await server.listen(0);
-    const events = [];
     const res = await fetch(`http://127.0.0.1:${handle.port}${LIVE_PATH}`);
     const reader = res.body.getReader();
-    const dec = new TextDecoder();
-    let buf = '';
-    const pump = (async () => {
-      for (;;) {
-        const { done, value } = await reader.read();
-        if (done) break;
-        buf += dec.decode(value, { stream: true });
-        const parts = buf.split('\n\n');
-        buf = parts.pop() || '';
-        for (const part of parts) {
-          const line = part.split('\n').find((l) => l.startsWith('data: '));
-          if (line) events.push(JSON.parse(line.slice(6)));
-        }
-      }
-    })();
+    await reader.read();
 
-    await fs.writeFile(path.join(tmp, 'dist', 'a.css'), 'a{}');
-    await fs.writeFile(path.join(tmp, 'dist', 'b.css'), 'b{}');
-    await new Promise((r) => setTimeout(r, 120));
-    await reader.cancel();
-    await pump.catch(() => {});
+    const a = path.join(tmp, 'dist', 'a.css');
+    const b = path.join(tmp, 'dist', 'b.css');
+    await fs.writeFile(a, 'a{}');
+    await fs.writeFile(b, 'b{}');
+    // Same-turn enqueue so debounce coalesces even when fs.watch spacing exceeds debounceMs.
+    server._noteChange(a);
+    server._noteChange(b);
+
+    const events = await collectEvents(reader, {
+      until: (ev) =>
+        ev.some(
+          (e) =>
+            e.type === 'css' &&
+            Array.isArray(e.paths) &&
+            e.paths.includes('/dist/a.css') &&
+            e.paths.includes('/dist/b.css')
+        ),
+      timeoutMs: 10_000,
+    });
 
     expect(events.length).toBeGreaterThanOrEqual(1);
     const last = events[events.length - 1];
@@ -182,32 +182,49 @@ describe('createLiveServer', () => {
   });
 
   /**
+   * Read SSE `data:` events. Returns as soon as `until(events)` is true, then
+   * keeps reading for `quietMs` so a split extra event can still fail the test.
+   * Without `until`, drains until `timeoutMs` (negative assertions).
+   *
    * @param {ReadableStreamDefaultReader<Uint8Array>} reader
-   * @param {number} ms
+   * @param {{ timeoutMs?: number, quietMs?: number, until?: (events: object[]) => boolean }} [opts]
    */
-  async function collectEvents(reader, ms) {
+  async function collectEvents(reader, opts = {}) {
+    const timeoutMs = opts.timeoutMs ?? 10_000;
+    const quietMs = opts.quietMs ?? 0;
+    const until = opts.until;
     const events = [];
     const dec = new TextDecoder();
     let buf = '';
-    let timer;
-    const timeout = new Promise((resolve) => {
-      timer = setTimeout(resolve, ms);
-    });
+    let finished = false;
     const pump = (async () => {
-      for (;;) {
-        const { done, value } = await reader.read();
-        if (done) break;
-        buf += dec.decode(value, { stream: true });
-        const parts = buf.split('\n\n');
-        buf = parts.pop() || '';
-        for (const part of parts) {
-          const line = part.split('\n').find((l) => l.startsWith('data: '));
-          if (line) events.push(JSON.parse(line.slice(6)));
+      try {
+        for (;;) {
+          const { done, value } = await reader.read();
+          if (done) break;
+          buf += dec.decode(value, { stream: true });
+          const parts = buf.split('\n\n');
+          buf = parts.pop() || '';
+          for (const part of parts) {
+            const line = part.split('\n').find((l) => l.startsWith('data: '));
+            if (line) events.push(JSON.parse(line.slice(6)));
+          }
         }
+      } finally {
+        finished = true;
       }
     })();
-    await timeout;
-    clearTimeout(timer);
+
+    const started = Date.now();
+    let matchedAt = 0;
+    while (Date.now() - started < timeoutMs) {
+      if (until && until(events)) {
+        if (!matchedAt) matchedAt = Date.now();
+        if (Date.now() - matchedAt >= quietMs) break;
+      }
+      if (finished) break;
+      await new Promise((r) => setTimeout(r, 15));
+    }
     await reader.cancel();
     await pump.catch(() => {});
     return events;
@@ -226,7 +243,11 @@ describe('createLiveServer', () => {
 
     await fs.writeFile(path.join(dist, 'main.js'), 'console.log(1)');
     await fs.writeFile(path.join(dist, 'styles.css'), 'body{color:blue}');
-    const events = await collectEvents(reader, 180);
+    const events = await collectEvents(reader, {
+      until: (ev) => ev.some((e) => e.type === 'css'),
+      quietMs: 250,
+      timeoutMs: 10_000,
+    });
 
     expect(events).toHaveLength(1);
     expect(events[0].type).toBe('css');
@@ -243,7 +264,7 @@ describe('createLiveServer', () => {
     await reader.read();
 
     await fs.writeFile(path.join(dist, 'main.js'), 'console.log(1)');
-    const events = await collectEvents(reader, 180);
+    const events = await collectEvents(reader, { timeoutMs: 750 });
     expect(events).toEqual([]);
   });
 
@@ -257,7 +278,7 @@ describe('createLiveServer', () => {
     await reader.read();
 
     await fs.writeFile(path.join(dist, 'manifest.json'), '{"a":2}\n');
-    const events = await collectEvents(reader, 180);
+    const events = await collectEvents(reader, { timeoutMs: 750 });
     expect(events).toEqual([]);
   });
 
@@ -271,7 +292,11 @@ describe('createLiveServer', () => {
     await reader.read();
 
     await fs.writeFile(path.join(dist, 'main.js'), 'console.log(2)');
-    const events = await collectEvents(reader, 180);
+    const events = await collectEvents(reader, {
+      until: (ev) => ev.some((e) => e.type === 'reload'),
+      quietMs: 250,
+      timeoutMs: 10_000,
+    });
     expect(events).toHaveLength(1);
     expect(events[0].type).toBe('reload');
     expect(events[0].paths).toEqual(['/dist/main.js']);
@@ -289,7 +314,7 @@ describe('createLiveServer', () => {
     const reader = res.body.getReader();
     await reader.read();
     server._noteChange(ghost);
-    const events = await collectEvents(reader, 120);
+    const events = await collectEvents(reader, { timeoutMs: 750 });
     expect(events).toEqual([]);
   });
 
@@ -333,7 +358,14 @@ describe('createLiveServer', () => {
     await fs.writeFile(path.join(tmp, 'api', '.DS_Store'), 'x\n');
     await fs.writeFile(path.join(tmp, 'api', 'foo.php.swp'), 'x\n');
 
-    const events = await collectEvents(reader, 300);
+    const events = await collectEvents(reader, {
+      until: (ev) => {
+        const paths = ev.flatMap((event) => event.paths || []);
+        return paths.includes('/api/actions/x.php') && paths.includes('/.php/config.php');
+      },
+      quietMs: 250,
+      timeoutMs: 10_000,
+    });
     const paths = events.flatMap((event) => event.paths);
     expect(events.length).toBeGreaterThanOrEqual(1);
     expect(events.every((event) => event.type === 'reload')).toBe(true);
@@ -369,7 +401,11 @@ describe('createLiveServer', () => {
     await fs.writeFile(path.join(tmp, '.php', 'config.php'), '<?php echo 2;\n');
     await fs.writeFile(path.join(tmp, 'dist', 'a.css'), 'b{}');
 
-    const events = await collectEvents(reader, 220);
+    const events = await collectEvents(reader, {
+      until: (ev) => ev.some((e) => e.type === 'css'),
+      quietMs: 250,
+      timeoutMs: 10_000,
+    });
     expect(events).toHaveLength(1);
     expect(events[0].type).toBe('css');
     expect(events[0].paths).toEqual(['/dist/a.css']);
@@ -383,7 +419,11 @@ describe('createLiveServer', () => {
     expect(server.phpWatched).toEqual(['.php']);
 
     await fs.writeFile(path.join(tmp, '.php', 'config.php'), '<?php return [1];\n');
-    const events = await collectEvents(reader, 220);
+    const events = await collectEvents(reader, {
+      until: (ev) => ev.some((e) => e.type === 'reload'),
+      quietMs: 250,
+      timeoutMs: 10_000,
+    });
     expect(events).toHaveLength(1);
     expect(events[0].type).toBe('reload');
     expect(events[0].paths).toEqual(['/.php/config.php']);

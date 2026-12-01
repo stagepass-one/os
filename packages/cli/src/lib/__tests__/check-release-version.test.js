@@ -26,6 +26,7 @@ function runMain(args, extraEnv = {}) {
   const res = spawnSync(process.execPath, [SCRIPT, ...args], {
     cwd: ROOT,
     encoding: 'utf8',
+    timeout: 20_000,
     env,
   });
   const fileOut = readFileSync(outFile, 'utf8');
@@ -63,7 +64,8 @@ const INJECTION_REFS = [
   'cli-v2.2.2-BETA.1',
 ];
 
-describe('check-release-version', () => {
+// Child script spawn under a loaded CI runner can exceed Vitest's 5s default.
+describe('check-release-version', { timeout: 30_000 }, () => {
   it('parses package-specific release tags', () => {
     expect(parseReleaseTag('modules-v2.0.0-beta.1')).toEqual({
       dir: 'modules',

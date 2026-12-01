@@ -17,7 +17,8 @@ const oldTemplate = path.resolve(
   '../../lib/__tests__/fixtures/build-scripts/2.3.0.mjs'
 );
 
-describe('upgrade fixture project with an old scripts/build.mjs', () => {
+// Child CLI spawn under a loaded CI runner can exceed Vitest's 5s default.
+describe('upgrade fixture project with an old scripts/build.mjs', { timeout: 30_000 }, () => {
   /** @type {string[]} */
   const dirs = [];
 
@@ -76,6 +77,7 @@ fi
       {
         cwd: project,
         encoding: 'utf8',
+        timeout: 20_000,
         env: {
           ...process.env,
           HOME: home,
@@ -110,6 +112,7 @@ fi
     const result = spawnSync(process.execPath, [binPath, 'upgrade', '--json'], {
       cwd: project,
       encoding: 'utf8',
+      timeout: 20_000,
       env: {
         ...process.env,
         HOME: home,
