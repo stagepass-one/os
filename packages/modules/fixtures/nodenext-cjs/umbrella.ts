@@ -49,3 +49,11 @@ if (sp.webflow) {
   // @ts-expect-error ready expects a function
   sp.webflow.ready(5);
 }
+if (sp.params) {
+  void sp.params.get('utm_source');
+  void sp.params.all();
+  sp.params.track('ref');
+  void sp.params.fill();
+  // @ts-expect-error get expects a string
+  void sp.params.get(5);
+}

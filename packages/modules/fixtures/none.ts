@@ -16,3 +16,5 @@ void sp.cookies;
 void sp.inject;
 // @ts-expect-error webflow module is not declared
 void sp.webflow;
+// @ts-expect-error params module is not declared
+void sp.params;

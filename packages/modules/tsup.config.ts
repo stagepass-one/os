@@ -8,6 +8,7 @@ export default defineConfig([
       cookies: 'src/cookies/index.ts',
       maintenance: 'src/maintenance/index.ts',
       webflow: 'src/webflow/index.ts',
+      params: 'src/params/index.ts',
     },
     format: ['iife'],
     globalName: 'StagepassInject',

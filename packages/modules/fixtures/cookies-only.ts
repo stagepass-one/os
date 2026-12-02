@@ -19,3 +19,5 @@ void sp.inject;
 void sp.maintenance;
 // @ts-expect-error webflow module is not declared in this project
 void sp.webflow;
+// @ts-expect-error params module is not declared in this project
+void sp.params;

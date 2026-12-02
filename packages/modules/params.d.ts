@@ -1,0 +1,52 @@
+/**
+ * Types for the Stagepass `params` module (`@stagepass/modules/dist/params.min.js`).
+ *
+ * Enable per project in tsconfig/jsconfig: `"types": ["@stagepass/loader", "@stagepass/modules/params"]`.
+ * Only list modules whose script tag is actually on the Webflow site.
+ *
+ * Not included in `all.min.js`. Load `params.min.js` as its own script after the loader.
+ */
+import '@stagepass/loader';
+
+export interface StagepassParamsAPI {
+  /**
+   * Value of a tracked query parameter on the current URL, or `null`.
+   * Names are matched case-insensitively against the tracked list.
+   * Values are decoded (`URLSearchParams`), trimmed, stripped of control
+   * characters, and capped at 200 characters.
+   */
+  get: (name: string) => string | null;
+  /**
+   * Plain object of tracked parameters present on the current URL.
+   * Keys are the canonical (lowercase) tracked names.
+   */
+  all: () => Record<string, string>;
+  /**
+   * Write tracked values into matching fields under `root` (default `document`).
+   * Matches `input[name]` of type text/hidden and `[data-sp-param]`.
+   * Does not overwrite a non-empty `.value` unless `data-sp-param-overwrite`
+   * is set. Never fills the same field twice. Sets `.value` only (never innerHTML).
+   * Returns the number of fields written.
+   */
+  fill: (root?: ParentNode | null) => number;
+  /**
+   * Add extra query names to the tracked list (case-insensitive).
+   * Default list: `utm_source`, `utm_medium`, `utm_campaign`, `utm_term`,
+   * `utm_content`, `gclid`, `fbclid`, `msclkid`.
+   */
+  track: (...names: string[]) => void;
+}
+
+declare module '@stagepass/loader' {
+  interface StagepassAPI {
+    /**
+     * UTM / click-id helpers (`params` module). Not part of `all.min.js`.
+     * Does not store anything on the device.
+     * @example
+     * if (sp.params) {
+     *   sp.params.fill();
+     * }
+     */
+    params?: StagepassParamsAPI;
+  }
+}
