@@ -11,7 +11,7 @@ npm install @stagepass/loader@2 @stagepass/modules@2
 ```
 
 `@stagepass/loader` should be loaded first.  
-Without the loader, `inject` and `cookies` still attach their APIs and warn; `maintenance` skips registration. After the next modules release, `webflow` attaches the same way as `inject`/`cookies`.  
+Without the loader, `inject` and `cookies` still attach their APIs and warn; `maintenance` skips registration. After the next modules release, `webflow` and `params` attach the same way as `inject`/`cookies`.  
 `@stagepass/modules` declares `@stagepass/loader` as a peer dependency (`>=2.0.0`).
 
 ## CDN Usage
@@ -37,11 +37,11 @@ Or load the bundled three (inject, cookies, maintenance):
 <script src="https://cdn.stagepass.one/modules@2/all.min.js"></script>
 ```
 
-Unreleased `webflow.min.js` is not in `all.min.js` and is not on today's `modules@2` CDN. It ships with the next `@stagepass/modules` release; include it then as a manual script tag (no CLI flag).
+Unreleased `webflow.min.js` and `params.min.js` are not in `all.min.js` and are not on today's `modules@2` CDN. They ship with the next `@stagepass/modules` release; include them then as manual script tags (no CLI flag).
 
 jsDelivr is the documented alternative, with full `/dist/` paths such as `https://cdn.jsdelivr.net/npm/@stagepass/loader@2/dist/loader.min.js` and `https://cdn.jsdelivr.net/npm/@stagepass/modules@2/dist/inject.min.js`.
 
-Published files today: `dist/inject.min.js`, `dist/cookies.min.js`, `dist/maintenance.min.js`, `dist/all.min.js`. The next modules release also publishes `dist/webflow.min.js` (`all.min.js` stays inject + cookies + maintenance).
+Published files today: `dist/inject.min.js`, `dist/cookies.min.js`, `dist/maintenance.min.js`, `dist/all.min.js`. The next modules release also publishes `dist/webflow.min.js` and `dist/params.min.js` (`all.min.js` stays inject + cookies + maintenance).
 
 ## Available Modules
 
@@ -184,6 +184,29 @@ if (sp.webflow) {
 
 The same handler or key registered twice runs once. Safe if the script is injected twice.
 
+### Params (`params.min.js`, unreleased)
+
+Registers `sp.params`. Not included in `all.min.js`. The CDN and npm file ship with the next `@stagepass/modules` release; load it as a manual script tag (no CLI flag). Full docs: [modules-params.md](../../docs/modules-params.md).
+
+Does not store anything on the device.
+
+```js
+if (sp.params) {
+  sp.params.get('utm_source');
+  sp.params.track('ref');
+  sp.params.fill();
+}
+```
+
+| Method | Description |
+| :--- | :--- |
+| `get(name)` | Tracked query value or `null` (case-insensitive name). |
+| `all()` | Plain object of tracked parameters present. |
+| `fill(root?)` | Write into matching fields; returns count. `.value` only. |
+| `track(...names)` | Add extra query names to the tracked list. |
+
+Never overwrites a non-empty field unless `data-sp-param-overwrite`. Never fills the same field twice.
+
 ## Types
 
 The modules extend `@stagepass/loader` via declaration merging. Use one entry per module your site actually loads, so an AI assistant or teammate cannot call a module that is not there:
@@ -198,9 +221,10 @@ The modules extend `@stagepass/loader` via declaration merging. Use one entry pe
 | `@stagepass/modules/cookies` | `sp.cookies` / `sp.cookie`, `sp.consent` |
 | `@stagepass/modules/maintenance` | `sp.maintenance` |
 | `@stagepass/modules/webflow` | `sp.webflow` |
+| `@stagepass/modules/params` | `sp.params` |
 | `@stagepass/modules` | all of the above (`global.d.ts`) |
 
-`global.d.ts` covers all module types including webflow. `all.min.js` bundles inject, cookies and maintenance only; `webflow.min.js` is a separate script.
+`global.d.ts` covers all module types including webflow and params. `all.min.js` bundles inject, cookies and maintenance only; `webflow.min.js` and `params.min.js` are separate scripts.
 
 Module members are optional (`sp.cookies?`), because a page may not load the file; guard calls (`if (sp.cookies) …`). `stagepass new` / `stagepass upgrade` set these entries from `stagepass.json` `modules`.
 

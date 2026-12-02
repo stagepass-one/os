@@ -1,0 +1,225 @@
+/**
+ * Carry UTM (and related click-id) query parameters into form fields.
+ * No cookies, Web Storage, IndexedDB, or network. Idempotent if the script
+ * is loaded twice.
+ */
+(function () {
+  const DEFAULT = [
+    'utm_source',
+    'utm_medium',
+    'utm_campaign',
+    'utm_term',
+    'utm_content',
+    'gclid',
+    'fbclid',
+    'msclkid',
+  ];
+  const MAX = 200;
+  const CTRL = /[\x00-\x1F\x7F]/g;
+
+  function getStagepassObject(): any | null {
+    const sp =
+      (window as any).stagepass ||
+      (globalThis as any).stagepass ||
+      (window as any).sp ||
+      (globalThis as any).sp;
+    if (!sp) return null;
+    return sp;
+  }
+
+  /** Loader present via public API (never read sp.vars). */
+  function hasLoaderApi(sp: any): boolean {
+    return !!(sp && (typeof sp.env === 'function' || typeof sp.use === 'function'));
+  }
+
+  function warnMissingLoader(): void {
+    try {
+      console.warn(
+        '[Stagepass] Core loader should be loaded before the params module.'
+      );
+    } catch (_) {}
+  }
+
+  function report(sp: any, err: unknown): void {
+    try {
+      if (sp && typeof sp.error === 'function') sp.error(err);
+    } catch (_) {}
+  }
+
+  function canon(name: unknown): string {
+    return String(name ?? '')
+      .trim()
+      .toLowerCase();
+  }
+
+  function clean(raw: string): string {
+    const v = String(raw)
+      .trim()
+      .replace(CTRL, '')
+      .trim();
+    return v.length > MAX ? v.slice(0, MAX) : v;
+  }
+
+  function search(): URLSearchParams {
+    try {
+      return new URLSearchParams(location.search);
+    } catch (_) {
+      return new URLSearchParams();
+    }
+  }
+
+  function register(sp: any) {
+    if (sp.params) return;
+
+    const tracked = new Set(DEFAULT);
+    const filled = new WeakSet<Element>();
+
+    function lookup(name: string): string | null {
+      const want = canon(name);
+      if (!want || !tracked.has(want)) return null;
+      try {
+        for (const [k, v] of search()) {
+          if (k.toLowerCase() === want) {
+            const out = clean(v);
+            return out ? out : null;
+          }
+        }
+      } catch (err) {
+        report(sp, err);
+      }
+      return null;
+    }
+
+    function all(): Record<string, string> {
+      const out: Record<string, string> = {};
+      try {
+        for (const [k, v] of search()) {
+          const key = k.toLowerCase();
+          if (!tracked.has(key) || key in out) continue;
+          const val = clean(v);
+          if (val) out[key] = val;
+        }
+      } catch (err) {
+        report(sp, err);
+      }
+      return out;
+    }
+
+    function paramOf(el: Element): string {
+      const attr = el.getAttribute('data-sp-param');
+      if (attr != null && attr !== '') return canon(attr);
+      if (el.tagName === 'INPUT') return canon(el.getAttribute('name'));
+      return '';
+    }
+
+    function isCandidate(el: Element): boolean {
+      if (el.hasAttribute('data-sp-param')) return true;
+      if (el.tagName !== 'INPUT') return false;
+      const t = (el.getAttribute('type') || 'text').toLowerCase();
+      return t === 'text' || t === 'hidden';
+    }
+
+    function canWrite(el: any): boolean {
+      if (!el || filled.has(el)) return false;
+      if (el.hasAttribute && el.hasAttribute('data-sp-param-overwrite')) return true;
+      const cur = el.value;
+      return cur == null || String(cur).trim() === '';
+    }
+
+    function fill(root?: ParentNode | null): number {
+      let n = 0;
+      try {
+        const scope: ParentNode =
+          root && typeof (root as any).querySelectorAll === 'function' ? root : document;
+        const nodes = scope.querySelectorAll('input[name], [data-sp-param]');
+        const values = all();
+        for (let i = 0; i < nodes.length; i++) {
+          const el = nodes[i] as Element;
+          if (!isCandidate(el)) continue;
+          const key = paramOf(el);
+          if (!key || !(key in values)) continue;
+          if (!canWrite(el)) continue;
+          (el as any).value = values[key];
+          filled.add(el);
+          n++;
+        }
+      } catch (err) {
+        report(sp, err);
+      }
+      return n;
+    }
+
+    function track(...names: string[]): void {
+      for (let i = 0; i < names.length; i++) {
+        const k = canon(names[i]);
+        if (k) tracked.add(k);
+      }
+    }
+
+    function runFill(): void {
+      try {
+        fill();
+      } catch (err) {
+        report(sp, err);
+      }
+    }
+
+    function onReady(): void {
+      const wf = sp.webflow;
+      if (wf && typeof wf.ready === 'function') {
+        wf.ready(runFill);
+        return;
+      }
+      if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', runFill, { once: true });
+      } else {
+        runFill();
+      }
+    }
+
+    function watch(): void {
+      try {
+        new MutationObserver((recs) => {
+          try {
+            for (let i = 0; i < recs.length; i++) {
+              const added = recs[i].addedNodes;
+              for (let j = 0; j < added.length; j++) {
+                const node = added[j];
+                if (node.nodeType !== 1) continue;
+                const el = node as Element;
+                if (el.tagName === 'FORM') fill(el);
+                else {
+                  const forms = el.querySelectorAll('form');
+                  for (let k = 0; k < forms.length; k++) fill(forms[k]);
+                }
+              }
+            }
+          } catch (err) {
+            report(sp, err);
+          }
+        }).observe(document.documentElement, { childList: true, subtree: true });
+      } catch (_) {}
+    }
+
+    sp.params = { get: lookup, all, fill, track };
+    onReady();
+    watch();
+  }
+
+  const sp = getStagepassObject() || {};
+  if (!hasLoaderApi(sp)) {
+    warnMissingLoader();
+  }
+
+  const MODULE_VERSION = '2.0.0';
+  if (typeof sp.use === 'function') {
+    sp.use('params', MODULE_VERSION, register);
+  } else {
+    register(sp);
+  }
+
+  (window as any).stagepass = sp;
+  (globalThis as any).stagepass = sp;
+  (window as any).sp = sp;
+  (globalThis as any).sp = sp;
+})();

@@ -50,3 +50,9 @@ if (api.webflow) {
   });
   off();
 }
+if (api.params) {
+  void api.params.get('utm_source');
+  void api.params.all();
+  api.params.track('ref');
+  void api.params.fill();
+}

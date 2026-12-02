@@ -23,3 +23,5 @@ void sp.inject;
 void sp.cookies;
 // @ts-expect-error maintenance module is not declared in this project
 void sp.maintenance;
+// @ts-expect-error params module is not declared in this project
+void sp.params;

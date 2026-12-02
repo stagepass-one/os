@@ -23,10 +23,10 @@ We use a monorepo workspace structure to manage these distinct packages:
 -   **Key Trait:** **Standalone.** This package must have NO dependencies on the CLI. It is built to be hosted on jsDelivr and works as long as *any* local server is running (created by Stagepass CLI or otherwise).
 
 ### 3. `packages/modules` (Browser Environment)
--   **Purpose:** Modular feature extensions (Injector, Cookies, Maintenance, Webflow, etc.) that extend the core loader functionality.
+-   **Purpose:** Modular feature extensions (Injector, Cookies, Maintenance, Webflow, Params, etc.) that extend the core loader functionality.
 -   **Tech:** TypeScript, tsup (bundled to IIFE, code-split by module).
 -   **Package Name:** `@stagepass/modules`
--   **Key Trait:** **Loaded as separate script tags.** Include modules explicitly after `loader.min.js` (e.g., `<script src="inject.min.js"></script>`). The loader does not auto-load modules via script-tag query parameters. `all.min.js` is inject + cookies + maintenance only; `webflow.min.js` is a separate tag.
+-   **Key Trait:** **Loaded as separate script tags.** Include modules explicitly after `loader.min.js` (e.g., `<script src="inject.min.js"></script>`). The loader does not auto-load modules via script-tag query parameters. `all.min.js` is inject + cookies + maintenance only; `webflow.min.js` and `params.min.js` are separate tags.
 -   **Requirement:** Core loader (`loader.min.js`) must be loaded first, as modules depend on `stagepass.vars` (or `window.stagepass.vars`).
 
 ## Tech Stack & Conventions
@@ -155,9 +155,9 @@ We use a monorepo workspace structure to manage these distinct packages:
     <script src="https://cdn.stagepass.one/modules@2/cookies.min.js"></script>
     <script src="https://cdn.stagepass.one/modules@2/maintenance.min.js"></script>
     ```
-    Unreleased: `webflow.min.js` is not in `all.min.js` and is not on today's `modules@2` CDN. It ships with the next `@stagepass/modules` release; include it as a manual script tag after the loader then (no CLI flag).
--   **Important:** Core loader should be loaded first. Without it, `inject`/`cookies` still attach APIs and warn; `maintenance` skips registration. After the next modules release, `webflow` attaches the same way as `inject`/`cookies`.
--   **Module Registration:** Modules register via `stagepass.use(...)` when available (e.g. `sp.inject`, `sp.cookies` / `sp.cookie`, `sp.maintenance`; `sp.webflow` after the next modules release)
+    Unreleased: `webflow.min.js` and `params.min.js` are not in `all.min.js` and are not on today's `modules@2` CDN. They ship with the next `@stagepass/modules` release; include them as manual script tags after the loader then (no CLI flag).
+-   **Important:** Core loader should be loaded first. Without it, `inject`/`cookies` still attach APIs and warn; `maintenance` skips registration. After the next modules release, `webflow` and `params` attach the same way as `inject`/`cookies`.
+-   **Module Registration:** Modules register via `stagepass.use(...)` when available (e.g. `sp.inject`, `sp.cookies` / `sp.cookie`, `sp.maintenance`; `sp.webflow` / `sp.params` after the next modules release)
 -   **Global Variable:** `sp` is preferred; `stagepass` and `window.stagepass` remain available; optional `data-stagepass-alias`
 -   **Version pinning:** Default Stagepass CDN embed is the major alias (`https://cdn.stagepass.one/loader@2`, `https://cdn.stagepass.one/modules@2/...`). Exact pin when needed (e.g. `https://cdn.stagepass.one/loader@2.5.1/loader.min.js`). `@2` on this host is a short-lived redirect, not an immutable file. jsDelivr is the documented alternative (`https://cdn.jsdelivr.net/npm/@stagepass/loader@2/dist/loader.min.js`); that host may cache `@2` briefly and can be purged at `https://purge.jsdelivr.net/npm/@stagepass/loader@2/dist/loader.min.js`. See docs "Version pinning".
 
