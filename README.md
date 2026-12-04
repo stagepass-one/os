@@ -5,7 +5,7 @@
 ![Loader Version](https://img.shields.io/npm/v/@stagepass/loader)
 ![Tests](https://img.shields.io/github/actions/workflow/status/stagepass-one/os/test.yml)
 
-**Develop locally. Preview globally. Keep Webflow happy.**
+**Develop locally. Preview globally. Ship with confidence.**
 
 Stagepass bridges your local IDE and live Webflow (or any production) sites. The CLI serves your project over trusted HTTPS `.sp` domains; a small loader swaps tagged production assets to those local URLs while a session is active. Everyone else keeps seeing production.
 
