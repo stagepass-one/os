@@ -411,7 +411,7 @@ try {
   ]) {
     assert(loaderPack.files.has(f), `loader tarball has ${f}`);
   }
-  for (const f of ['global.d.ts', 'inject.d.ts', 'cookies.d.ts', 'maintenance.d.ts', 'webflow.d.ts', 'params.d.ts', 'dist/all.min.js', 'dist/cookies.min.js', 'dist/webflow.min.js', 'dist/params.min.js']) {
+  for (const f of ['global.d.ts', 'inject.d.ts', 'cookies.d.ts', 'maintenance.d.ts', 'webflow.d.ts', 'params.d.ts', 'format.d.ts', 'dist/all.min.js', 'dist/cookies.min.js', 'dist/webflow.min.js', 'dist/params.min.js', 'dist/format.min.js']) {
     assert(modulesPack.files.has(f), `modules tarball has ${f}`);
   }
 

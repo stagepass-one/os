@@ -25,3 +25,5 @@ void sp.cookies;
 void sp.maintenance;
 // @ts-expect-error params module is not declared in this project
 void sp.params;
+// @ts-expect-error format module is not declared in this project
+void sp.format;

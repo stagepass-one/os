@@ -18,3 +18,5 @@ void sp.inject;
 void sp.webflow;
 // @ts-expect-error params module is not declared
 void sp.params;
+// @ts-expect-error format module is not declared
+void sp.format;

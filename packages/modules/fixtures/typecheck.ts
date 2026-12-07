@@ -56,3 +56,6 @@ if (api.params) {
   api.params.track('ref');
   void api.params.fill();
 }
+if (api.format) {
+  void api.format.run();
+}

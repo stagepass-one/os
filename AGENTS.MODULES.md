@@ -4,8 +4,8 @@ Profile-Version: 2.1
 Compatible with: `@stagepass/loader@2`, `@stagepass/modules@2`  
 Last updated: 2026-11-02
 
-This profile is for projects that use Stagepass Loader and Stagepass Modules (Injector + Cookies + Maintenance; optional Webflow and Params after the next modules release).  
-Loader must be loaded before modules as separate `<script>` tags (the loader does not auto-load modules via query parameters). Without the loader, `inject`/`cookies` still attach APIs and warn; `maintenance` skips registration. After the next `@stagepass/modules` release, `webflow` and `params` attach the same way as `inject`/`cookies`.
+This profile is for projects that use Stagepass Loader and Stagepass Modules (Injector + Cookies + Maintenance; optional Webflow, Params and Format after the next modules release).  
+Loader must be loaded before modules as separate `<script>` tags (the loader does not auto-load modules via query parameters). Without the loader, `inject`/`cookies` still attach APIs and warn; `maintenance` skips registration. After the next `@stagepass/modules` release, `webflow`, `params` and `format` attach the same way as `inject`/`cookies`.
 
 ## CDN (version pinning)
 Default embed is the Stagepass CDN major alias. Stagepass follows strict semver: no breaking changes within v2; breaking changes only in a new major (v3). `@2` on this host is a short-lived redirect, not an immutable file. Legacy `@1` sites are unaffected. Exact pin when a specific build must load.
@@ -22,7 +22,7 @@ Default embed is the Stagepass CDN major alias. Stagepass follows strict semver:
 ></script>
 ```
 
-`all.min.js` stays inject + cookies + maintenance. Unreleased `webflow.min.js` and `params.min.js` are not on today's `modules@2` CDN; they ship with the next `@stagepass/modules` release. Load them then as manual script tags after the loader (no CLI flag).
+`all.min.js` stays inject + cookies + maintenance. Unreleased `webflow.min.js`, `params.min.js` and `format.min.js` are not on today's `modules@2` CDN; they ship with the next `@stagepass/modules` release. Load them then as manual script tags after the loader (no CLI flag).
 
 jsDelivr is the documented alternative, for example `https://cdn.jsdelivr.net/npm/@stagepass/loader@2/dist/loader.min.js` and `https://cdn.jsdelivr.net/npm/@stagepass/modules@2/dist/inject.min.js`. Use the full file path on each host. The Stagepass CDN has no `/dist/` segment.
 
@@ -96,6 +96,7 @@ This profile is a **superset** and already includes the full Loader contract.
   - `sp.webflow.page(scope, fn, key?)` (`data-wf-page` id or path pattern)
   - Same handler or key registered twice runs once
 - Params (unreleased `params.min.js`, not in `all.min.js`; CDN/npm from the next `@stagepass/modules` release): `sp.params.get` / `all` / `fill` / `track` copy UTM query values into form fields; no device storage
+- Format (unreleased `format.min.js`, not in `all.min.js`; CDN/npm from the next `@stagepass/modules` release): `sp.format.run` rewrites opt-in CMS dates, numbers and currencies with `Intl`; no device storage
 
 ## Constraints (hard limits)
 - Cookies module is a utility (plus optional consent hook as a tool), not a legal consent banner.
