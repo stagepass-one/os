@@ -21,3 +21,5 @@ void sp.cookies;
 void sp.maintenance;
 // @ts-expect-error webflow module is not declared in this project
 void sp.webflow;
+// @ts-expect-error format module is not declared in this project
+void sp.format;

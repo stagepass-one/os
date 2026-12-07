@@ -9,6 +9,7 @@ export default defineConfig([
       maintenance: 'src/maintenance/index.ts',
       webflow: 'src/webflow/index.ts',
       params: 'src/params/index.ts',
+      format: 'src/format/index.ts',
     },
     format: ['iife'],
     globalName: 'StagepassInject',

@@ -57,3 +57,9 @@ if (sp.params) {
   // @ts-expect-error get expects a string
   void sp.params.get(5);
 }
+if (sp.format) {
+  void sp.format.run();
+  void sp.format.run(document.body);
+  // @ts-expect-error run expects a ParentNode, not a number
+  void sp.format.run(5);
+}
