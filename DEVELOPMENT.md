@@ -89,7 +89,7 @@ cd ../modules
 npm run build
 ```
 
-This generates `packages/loader/dist/loader.js` and `loader.min.js`, plus `packages/modules/dist/{inject,cookies,maintenance,webflow,params,all}.min.js`. `all.min.js` is inject + cookies + maintenance only.
+This generates `packages/loader/dist/loader.js` and `loader.min.js`, plus `packages/modules/dist/{inject,cookies,maintenance,webflow,params,format,all}.min.js`. `all.min.js` is inject + cookies + maintenance only.
 
 For development with watch mode:
 
