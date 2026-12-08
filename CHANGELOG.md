@@ -11,6 +11,10 @@ Packages are versioned independently: `@stagepass/cli`, `@stagepass/loader`, `@s
 
 ## Unreleased
 
+### `@stagepass/cli`
+
+- npm tarball no longer includes `TESTING-macos.md` (maintainer checklist stays in git). `package.json` `files` also excludes `__tests__`, `*.test.js`, and `*.map`. No runtime change (#140).
+
 ### Repo
 
 - Upgrade fixture matrix (`scripts/upgrade-matrix.sh`, Docker, fixtures CLI `2.2.7` / `2.3.0` / `2.4.0`): required before every CLI release on `[self-hosted, cerebro]` (`RELEASING.md`, workflow `upgrade-matrix.yml`) (#143).

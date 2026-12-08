@@ -145,6 +145,27 @@ scripts/upgrade-matrix.sh --target latest
 
 Templates under `packages/cli/templates/` must not start with a dot (npm pack drops `.gitignore`); name them without the dot and map them in `scaffoldTemplateMap`.
 
+### CLI npm package size
+
+Issue [#140](https://github.com/stagepass-one/os/issues/140) asked to assess the CLI tarball against size rule **A4**. That named rule is **not** in this repo (`docs/`, `ROADMAP.md`, `packages/cli`, size scripts). No byte budget was added. The published `files` whitelist already dropped tests and fixtures (since 2.0); this checkout also omits `TESTING-macos.md` (git-only checklist).
+
+Re-measure from `packages/cli`:
+
+```bash
+npm pack --dry-run --json
+```
+
+`unpackedSize` is the sum of file sizes; `size` is the gzip tarball. Packed smoke test (`scripts/test-cli-packed.mjs`) and `packages/cli/src/lib/__tests__/npm-pack-files.test.js` fail if tests, fixtures, source maps, or `TESTING-macos.md` appear in the tarball.
+
+| | Files | Unpacked | Packed (gzip) |
+| --- | ---: | ---: | ---: |
+| Published `@stagepass/cli@2.3.0` | 69 | 404008 (394.5 KiB) | (registry has no packed-byte field) |
+| Published `@stagepass/cli@2.7.0` | 85 | 566359 (553.1 KiB) | |
+| This checkout, before slim | 85 | 566352 (553.1 KiB) | 160798 (157.0 KiB) |
+| This checkout, after slim | 84 | 560728 (547.6 KiB) | 158700 (155.0 KiB) |
+
+Largest remaining files are runtime (`README.md` ~41 KiB, then `src/lib/project-sync.js`, `ai-guide.js`, `src/commands/new.js`). Templates stay; `stagepass new` needs them.
+
 Also verify on Node 24 (`node:24-bookworm-slim`) to match CI (matrix: 22.x and 24.x). See `RELEASING.md` for the tag → `npm stage` flow. Loader v2 behaviour notes: session expiry, version cache busting, and no global console mute. See `MIGRATION.md`.
 
 ### Browser E2E (Playwright)
