@@ -390,6 +390,49 @@ describe('Cookies mutation survivors (secure ternary / hasLoaderApi)', () => {
     warn.mockRestore();
   });
 
+  /**
+   * Lookup chain: `(window as any).stagepass || (globalThis as any).stagepass ||
+   * (window as any).sp || (globalThis as any).sp`.
+   * Mutating the first `||` to `&&` is equivalent in Vitest/jsdom because
+   * `window === globalThis`, so window.stagepass and globalThis.stagepass are
+   * the same binding and cannot be separated without replacing `window`.
+   */
+  it('cannot separate window.stagepass from globalThis.stagepass (jsdom window === globalThis)', () => {
+    expect(window).toBe(globalThis);
+  });
+
+  it('attaches cookies when the loader is only on window.sp (stagepass unset)', async () => {
+    vi.resetModules();
+    delete (window as any).stagepass;
+    delete (globalThis as any).stagepass;
+    delete (window as any).sp;
+    delete (globalThis as any).sp;
+
+    const stagepassObj: any = {
+      env: () => 'production',
+      log: vi.fn(),
+      warn: vi.fn(),
+      error: vi.fn(),
+      use: (_name: string, _version: string, factory: (api: any) => void) => {
+        factory(stagepassObj);
+        return true;
+      },
+    };
+    Object.defineProperty(stagepassObj, 'vars', {
+      configurable: true,
+      get() {
+        throw new Error('sp.vars must not be read by modules');
+      },
+    });
+    (window as any).sp = stagepassObj;
+
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    await import('../index.ts');
+    expect(warn).not.toHaveBeenCalledWith(missingLoaderWarn);
+    expect(typeof stagepassObj.cookies?.bake).toBe('function');
+    warn.mockRestore();
+  });
+
   it('treats use-only loader as present: no missing-loader warn, bake registered', async () => {
     vi.resetModules();
     delete (window as any).stagepass;

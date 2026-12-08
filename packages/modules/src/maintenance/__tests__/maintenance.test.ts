@@ -111,7 +111,25 @@ describe('Maintenance module', () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     await import('../index.ts');
     expect(warn).toHaveBeenCalled();
+    // getStagepassObject returns null; the caller only checks if (!sp).
+    // Returning undefined instead of null is observationally the same.
+    expect((window as any).stagepass?.maintenance).toBeUndefined();
+    expect((window as any).sp?.maintenance).toBeUndefined();
     warn.mockRestore();
+  });
+
+  it('registers when the loader is only on window.sp (stagepass unset)', async () => {
+    // Same jsdom constraint as cookies: window === globalThis, so
+    // window.stagepass || vs && is equivalent (see cookies mutation survivors).
+    const stagepassObj = mockSp();
+    vi.resetModules();
+    delete (window as any).stagepass;
+    delete (globalThis as any).stagepass;
+    delete (window as any).sp;
+    delete (globalThis as any).sp;
+    (window as any).sp = stagepassObj;
+    await import('../index.ts');
+    expect(typeof stagepassObj.maintenance.enable).toBe('function');
   });
 
   it('registers via public API without reading sp.vars', async () => {

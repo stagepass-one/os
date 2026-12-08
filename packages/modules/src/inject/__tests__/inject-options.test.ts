@@ -1,15 +1,42 @@
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
+function fireElementEvent(
+  el: HTMLScriptElement | HTMLLinkElement,
+  kind: 'load' | 'error'
+) {
+  const ev = new Event(kind);
+  const handler = kind === 'error' ? el.onerror : el.onload;
+  if (typeof handler === 'function') {
+    handler.call(el, ev);
+  } else {
+    el.dispatchEvent(ev);
+  }
+}
+
 function firePendingScriptLoads(seen: WeakSet<HTMLScriptElement>) {
   for (const script of Array.from(document.querySelectorAll('script[src]'))) {
     const el = script as HTMLScriptElement;
     if (seen.has(el)) continue;
     seen.add(el);
-    if (typeof el.onload === 'function') {
-      el.onload(new Event('load'));
-    } else {
-      el.dispatchEvent(new Event('load'));
-    }
+    fireElementEvent(el, 'load');
+  }
+}
+
+/**
+ * jsdom does not load CSS. Assert the link is in the tree, then fire load/error.
+ * Do not poll link.sheet — injectSingle currently waits on sheet / a 5 s timeout,
+ * not on these events.
+ */
+function firePendingLinkEvents(
+  seen: WeakSet<HTMLLinkElement>,
+  kind: 'load' | 'error' = 'load'
+) {
+  for (const link of Array.from(
+    document.querySelectorAll('link[rel="stylesheet"][href]')
+  ) as HTMLLinkElement[]) {
+    if (seen.has(link)) continue;
+    seen.add(link);
+    fireElementEvent(link, kind);
   }
 }
 
@@ -21,6 +48,42 @@ async function advanceScriptStack(work: Promise<unknown>, steps = 10) {
     firePendingScriptLoads(seen);
   }
   return work;
+}
+
+/** Drive script + stylesheet load events (no link.sheet polling). */
+async function driveInjectLoadEvents(steps = 15) {
+  const seenScripts = new WeakSet<HTMLScriptElement>();
+  const seenLinks = new WeakSet<HTMLLinkElement>();
+  for (let i = 0; i < steps; i++) {
+    await Promise.resolve();
+    firePendingScriptLoads(seenScripts);
+    firePendingLinkEvents(seenLinks);
+  }
+}
+
+/**
+ * Fake the stylesheet 5 s timeout so the batch inject() promise settles.
+ * inject() swallows per-item failures, so the batch should fulfill; an
+ * unexpected rejection on that path must fail the test.
+ */
+function withInjectTimers<T>(fn: () => Promise<T>): Promise<T> {
+  vi.useFakeTimers({
+    toFake: ['setTimeout', 'setInterval', 'clearTimeout', 'clearInterval'],
+  });
+  try {
+    return Promise.resolve(fn()).finally(() => {
+      vi.useRealTimers();
+    });
+  } catch (err) {
+    vi.useRealTimers();
+    throw err;
+  }
+}
+
+async function expectBatchInjectSettles(done: Promise<unknown>) {
+  await driveInjectLoadEvents();
+  await vi.advanceTimersByTimeAsync(5_000);
+  await expect(done).resolves.toBeUndefined();
 }
 
 
@@ -169,19 +232,18 @@ describe('Inject options (integrity, nonce, allowlist)', () => {
   });
 
   it('INV-8/INV-7: { scripts, styles } inserts both; falsy script entries are skipped', async () => {
-    const inject = (window as any).stagepass.inject;
-    const done = inject({
-      scripts: [null, { src: 'https://cdn.example.com/m1.js', id: 'm1' }],
-      styles: [{ src: 'https://cdn.example.com/m1.css', id: 'm2' }],
+    await withInjectTimers(async () => {
+      const inject = (window as any).stagepass.inject;
+      const done = inject({
+        scripts: [null, { src: 'https://cdn.example.com/m1.js', id: 'm1' }],
+        styles: [{ src: 'https://cdn.example.com/m1.css', id: 'm2' }],
+      });
+      await expectBatchInjectSettles(done);
+      expect(document.getElementById('m1')?.tagName).toBe('SCRIPT');
+      const style = document.getElementById('m2') as HTMLLinkElement | null;
+      expect(style?.tagName).toBe('LINK');
+      expect(style?.getAttribute('href')).toBe('https://cdn.example.com/m1.css');
     });
-    const seen = new WeakSet<HTMLScriptElement>();
-    await Promise.resolve();
-    firePendingScriptLoads(seen);
-    await Promise.resolve();
-    expect(document.getElementById('m1')?.tagName).toBe('SCRIPT');
-    expect(document.getElementById('m2')?.tagName).toBe('LINK');
-    // Do not await: stylesheet waits up to ~5s for link.sheet in jsdom.
-    void done.catch(() => {});
   });
 
   it('AC-9/INV-7: skipped allowedHosts entry does not abort the rest of the stack', async () => {
@@ -227,6 +289,48 @@ describe('Inject options (integrity, nonce, allowlist)', () => {
     void inject({ src: 'x', id: 'onechar' });
     const el = document.getElementById('onechar');
     expect(el).toBeTruthy();
+  });
+
+  it('INV-7: falsy style entries and falsy array entries are skipped', async () => {
+    await withInjectTimers(async () => {
+      const inject = (window as any).stagepass.inject;
+      const done = inject({
+        scripts: [{ src: 'https://cdn.example.com/ok.js', id: 'ok-js' }],
+        styles: [null, { src: 'https://cdn.example.com/ok.css', id: 'ok-css' }],
+      });
+      await expectBatchInjectSettles(done);
+      expect(document.getElementById('ok-js')?.tagName).toBe('SCRIPT');
+      const okCss = document.getElementById('ok-css') as HTMLLinkElement | null;
+      expect(okCss?.tagName).toBe('LINK');
+      expect(okCss?.getAttribute('href')).toBe('https://cdn.example.com/ok.css');
+
+      const doneArr = inject([
+        null,
+        { src: 'https://cdn.example.com/arr.js', id: 'arr-js' },
+      ]);
+      await driveInjectLoadEvents();
+      expect(document.getElementById('arr-js')?.tagName).toBe('SCRIPT');
+      await expect(doneArr).resolves.toBeUndefined();
+    });
+  });
+
+  it('non-string src is not injected; one-character src is kept', async () => {
+    await withInjectTimers(async () => {
+      const inject = (window as any).stagepass.inject;
+      const before = document.querySelectorAll('script[src], link[href]').length;
+      await expect(inject({ src: 123 as any })).resolves.toBeUndefined();
+      expect(document.querySelectorAll('script[src], link[href]').length).toBe(before);
+      expect(document.querySelector('script[src="123"]')).toBeNull();
+
+      const done = inject({
+        scripts: [{ src: 'x', id: 'onechar-js' }],
+        styles: [{ src: 'y', id: 'onechar-css' }],
+      });
+      await expectBatchInjectSettles(done);
+      expect(document.getElementById('onechar-js')?.getAttribute('src')).toBe('x');
+      const oneCss = document.getElementById('onechar-css') as HTMLLinkElement | null;
+      expect(oneCss?.getAttribute('href')).toBe('y');
+    });
   });
 });
 
@@ -306,48 +410,3 @@ describe('Inject INV-6 / F-2 localhost without session', () => {
     expect(document.querySelector('script[src*="_cb="]')).toBeNull();
   });
 });
-
-  it('INV-7: falsy style entries and falsy array entries are skipped', async () => {
-    const inject = (window as any).stagepass.inject;
-    const done = inject({
-      scripts: [{ src: 'https://cdn.example.com/ok.js', id: 'ok-js' }],
-      styles: [null, { src: 'https://cdn.example.com/ok.css', id: 'ok-css' }],
-    });
-    const seen = new WeakSet<HTMLScriptElement>();
-    await Promise.resolve();
-    firePendingScriptLoads(seen);
-    await Promise.resolve();
-    expect(document.getElementById('ok-js')?.tagName).toBe('SCRIPT');
-    expect(document.getElementById('ok-css')?.tagName).toBe('LINK');
-    void done.catch(() => {});
-
-    const doneArr = inject([
-      null,
-      { src: 'https://cdn.example.com/arr.js', id: 'arr-js' },
-    ]);
-    await Promise.resolve();
-    firePendingScriptLoads(seen);
-    await Promise.resolve();
-    expect(document.getElementById('arr-js')?.tagName).toBe('SCRIPT');
-    void doneArr.catch(() => {});
-  });
-
-  it('non-string src is not injected; one-character src is kept', async () => {
-    const inject = (window as any).stagepass.inject;
-    const before = document.querySelectorAll('script[src], link[href]').length;
-    await expect(inject({ src: 123 as any })).resolves.toBeUndefined();
-    expect(document.querySelectorAll('script[src], link[href]').length).toBe(before);
-    expect(document.querySelector('script[src="123"]')).toBeNull();
-
-    const done = inject({
-      scripts: [{ src: 'x', id: 'onechar-js' }],
-      styles: [{ src: 'y', id: 'onechar-css' }],
-    });
-    const seen = new WeakSet<HTMLScriptElement>();
-    await Promise.resolve();
-    firePendingScriptLoads(seen);
-    await Promise.resolve();
-    expect(document.getElementById('onechar-js')?.getAttribute('src')).toBe('x');
-    expect(document.getElementById('onechar-css')?.getAttribute('href')).toBe('y');
-    void done.catch(() => {});
-  });
