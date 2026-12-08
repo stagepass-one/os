@@ -53,7 +53,7 @@ Published `@stagepass/loader` 2.5.0 `global.d.ts` augments `Window` with `sp` an
 
 | Option | Behaviour |
 | --- | --- |
-| `--origin <host>` | Allow CORS from this live hostname (**repeatable**). Accepts a bare hostname, `*.example.com`, or a pasted `http(s)://` URL (path, query, and fragment are stripped first, then credentials are rejected if `@` is in the authority; `:443` is stripped; other ports are rejected). Merges into the stored list. |
+| `--origin <host>` | Allow CORS from this live hostname (**repeatable**). Accepts a bare hostname, `*.example.com`, or a pasted `http(s)://` URL (path, query, and fragment are stripped first, then credentials are rejected if `@` is in the authority; `:443` is stripped; other ports are rejected). Hostnames must be DNS-safe labels and at most 253 characters (RFC 1035). Merges into the stored list. |
 | `--remove-origin <host>` | Remove a stored CORS hostname (**repeatable**; same validation). |
 | `--allow-all-origins` | Set `Access-Control-Allow-Origin: *` (prints a warning). Prefer `--origin`. |
 | `--no-allow-all-origins` | Disable allow-all and use the origin allowlist. |

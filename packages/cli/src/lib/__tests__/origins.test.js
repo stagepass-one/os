@@ -142,6 +142,29 @@ describe('validateOriginEntry', () => {
     }
   });
 
+  it('caps origin hostnames at 253 characters (RFC 1035)', () => {
+    const host253 = `${'a'.repeat(63)}.${'a'.repeat(63)}.${'a'.repeat(63)}.${'a'.repeat(61)}`;
+    expect(host253.length).toBe(253);
+    expect(validateOriginEntry(host253)).toEqual({ ok: true, value: host253 });
+
+    const host254 = `${'a'.repeat(63)}.${'a'.repeat(63)}.${'a'.repeat(63)}.${'a'.repeat(62)}`;
+    expect(host254.length).toBe(254);
+    const over = validateOriginEntry(host254);
+    expect(over.ok).toBe(false);
+    expect(over.error).toBe('Origin hostname is longer than 253 characters.');
+
+    const manyLabels = 'a.'.repeat(130) + 'com';
+    expect(manyLabels.length).toBe(263);
+    const many = validateOriginEntry(manyLabels);
+    expect(many.ok).toBe(false);
+    expect(many.error).toBe('Origin hostname is longer than 253 characters.');
+  });
+
+  it('still accepts IPv4 and localhost origin hostnames', () => {
+    expect(validateOriginEntry('127.0.0.1')).toEqual({ ok: true, value: '127.0.0.1' });
+    expect(validateOriginEntry('localhost')).toEqual({ ok: true, value: 'localhost' });
+  });
+
   it.each([
     [' example.com'],
     ['example.com '],
