@@ -406,6 +406,23 @@ describe('Inject mutation survivors (stylesheet dedupe / filename / hasLoaderApi
     expect(resolveLocalUrl).not.toHaveBeenCalledWith('js');
   });
 
+  it('does not reach extractFilename through non-string or empty src (guard unreachable)', async () => {
+    // extractFilename(`!url || typeof url !== 'string'`) is not reachable via
+    // the public inject API: inject() filters to non-empty string src, and
+    // resolveSource throws before extractFilename if src is missing. The catch
+    // path also returns 'file', so || vs && on that guard is equivalent.
+    vi.resetModules();
+    const resolveLocalUrl = vi.fn(() => '');
+    const stagepassObj = mockLoader({ resolveLocalUrl });
+    await import('../index.ts');
+
+    await expect(stagepassObj.inject({ src: 123 as any })).resolves.toBeUndefined();
+    await expect(stagepassObj.inject({ src: '' })).resolves.toBeUndefined();
+    await expect(stagepassObj.inject({ src: '   ' })).resolves.toBeUndefined();
+    expect(resolveLocalUrl).not.toHaveBeenCalled();
+    expect(document.querySelector('script[src="123"]')).toBeNull();
+  });
+
   it('treats env-only loader as present: no missing-loader warn, inject registered', async () => {
     vi.resetModules();
     delete (window as any).stagepass;

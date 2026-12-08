@@ -64,16 +64,19 @@
    * If Webflow is absent, run on DOMContentLoaded (or immediately when the
    * document is already parsed). Documented fallback: the callback still runs
    * without Webflow.js.
+   * @returns false when an immediate `Webflow.push` throws (caller must not
+   * claim the handler, so a later `ready()` can retry).
    */
-  function pushWhenReady(sp: any, fn: () => void): void {
+  function pushWhenReady(sp: any, fn: () => void): boolean {
     const w = getWebflow();
     if (w && typeof w.push === 'function') {
       try {
         w.push(fn);
+        return true;
       } catch (err) {
         report(sp, err);
+        return false;
       }
-      return;
     }
     const fallback = () => {
       const later = getWebflow();
@@ -92,6 +95,7 @@
     } else {
       fallback();
     }
+    return true;
   }
 
   function pageId(): string {
@@ -120,12 +124,11 @@
     if (scope instanceof RegExp) {
       return new RegExp(scope.source, scope.flags.replace(/[gy]/g, '')).test(path);
     }
-    const s = String(scope);
-    if (s.includes('/') || s.includes('*')) {
-      if (s.endsWith('*')) return path.startsWith(s.slice(0, -1));
-      return path === s;
+    if (scope.includes('/') || scope.includes('*')) {
+      if (scope.endsWith('*')) return path.startsWith(scope.slice(0, -1));
+      return path === scope;
     }
-    return pageId() === s;
+    return pageId() === scope;
   }
 
   function currentBreakpoint(): BreakpointPayload {
@@ -169,12 +172,18 @@
     }
 
     function ready(fn: () => void, key?: string): void {
-      if (!claim(fn, key, readyFns, readyKeys)) return;
-      pushWhenReady(sp, () => runSafe(sp, fn));
+      if (typeof fn !== 'function') return;
+      if (readyFns.has(fn)) return;
+      if (key != null && key !== '' && readyKeys.has(key)) return;
+      if (!pushWhenReady(sp, () => runSafe(sp, fn))) return;
+      claim(fn, key, readyFns, readyKeys);
     }
 
     function page(scope: string | RegExp, fn: () => void, key?: string): void {
       if (typeof scope === 'string' && !scope.trim()) return;
+      if (typeof scope !== 'string' && !(scope instanceof RegExp)) {
+        throw new Error('Invalid page scope: must be a string or RegExp');
+      }
       if (!claim(fn, key, pageFns, pageKeys)) return;
       if (!matchesPage(scope)) return;
       runSafe(sp, fn);

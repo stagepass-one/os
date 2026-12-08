@@ -84,6 +84,36 @@ describe('validateOriginEntry', () => {
     });
   });
 
+  it.each([
+    ['https://evil.com#@example.com', 'evil.com'],
+    ['https://x.webflow.io/?mail=a@b.c', 'x.webflow.io'],
+    ['https://host/@user', 'host'],
+    ['evil.com#@example.com', 'evil.com'],
+    ['x.webflow.io/?mail=a@b.c', 'x.webflow.io'],
+    ['host/@user', 'host'],
+  ])('ignores @ in path/query/fragment so %s yields %s', (input, host) => {
+    expect(validateOriginEntry(input)).toEqual({
+      ok: true,
+      value: host,
+      normalised: true,
+    });
+  });
+
+  it.each([
+    ['https://user:pass@host'],
+    ['https://user@host'],
+    ['user@host'],
+    ['https://user@host/path'],
+    ['https://a@b@host'],
+    ['user:pass@host'],
+    ['user@host/path'],
+    ['a@b@host'],
+  ])('rejects credentials in the authority of %s', (input) => {
+    const r = validateOriginEntry(input);
+    expect(r.ok).toBe(false);
+    expect(r.error).toBe('Origin must not contain credentials.');
+  });
+
   it('rejects injection and unsafe values', () => {
     for (const bad of [
       'ftp://example.com',
