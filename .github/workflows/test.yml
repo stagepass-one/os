@@ -12,6 +12,9 @@ jobs:
     # Fork PRs must not run on the self-hosted runner
     if: github.event_name == 'push' || github.event.pull_request.head.repo.full_name == github.repository
     runs-on: [self-hosted, cerebro]
+    env:
+      # Cap Vitest CPU use on the shared Cerebro runner.
+      VITEST_MAX_WORKERS: 3
 
     strategy:
       matrix:

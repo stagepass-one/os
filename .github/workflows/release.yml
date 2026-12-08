@@ -22,6 +22,8 @@ jobs:
       contents: read
     env:
       RELEASE_REF: ${{ github.event_name == 'workflow_dispatch' && inputs.ref || github.ref_name }}
+      # Cap Vitest CPU use on the shared Cerebro runner.
+      VITEST_MAX_WORKERS: 3
 
     steps:
       - name: Validate release ref
