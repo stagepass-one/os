@@ -64,16 +64,19 @@
    * If Webflow is absent, run on DOMContentLoaded (or immediately when the
    * document is already parsed). Documented fallback: the callback still runs
    * without Webflow.js.
+   * @returns false when an immediate `Webflow.push` throws (caller must not
+   * claim the handler, so a later `ready()` can retry).
    */
-  function pushWhenReady(sp: any, fn: () => void): void {
+  function pushWhenReady(sp: any, fn: () => void): boolean {
     const w = getWebflow();
     if (w && typeof w.push === 'function') {
       try {
         w.push(fn);
+        return true;
       } catch (err) {
         report(sp, err);
+        return false;
       }
-      return;
     }
     const fallback = () => {
       const later = getWebflow();
@@ -92,6 +95,7 @@
     } else {
       fallback();
     }
+    return true;
   }
 
   function pageId(): string {
@@ -169,8 +173,11 @@
     }
 
     function ready(fn: () => void, key?: string): void {
-      if (!claim(fn, key, readyFns, readyKeys)) return;
-      pushWhenReady(sp, () => runSafe(sp, fn));
+      if (typeof fn !== 'function') return;
+      if (readyFns.has(fn)) return;
+      if (key != null && key !== '' && readyKeys.has(key)) return;
+      if (!pushWhenReady(sp, () => runSafe(sp, fn))) return;
+      claim(fn, key, readyFns, readyKeys);
     }
 
     function page(scope: string | RegExp, fn: () => void, key?: string): void {

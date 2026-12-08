@@ -264,6 +264,24 @@ describe('Webflow module', () => {
       expect(sp.error).toHaveBeenCalledWith(boom);
     });
 
+    it('does not claim the handler when Webflow.push throws; a second ready() registers and runs', async () => {
+      const boom = new Error('push failed');
+      let shouldThrow = true;
+      (window as any).Webflow = {
+        push: (fn: () => void) => {
+          if (shouldThrow) throw boom;
+          fn();
+        },
+      };
+      const sp = await loadWebflow();
+      const fn = vi.fn();
+      expect(() => sp.webflow.ready(fn)).not.toThrow();
+      expect(fn).not.toHaveBeenCalled();
+      shouldThrow = false;
+      sp.webflow.ready(fn);
+      expect(fn).toHaveBeenCalledTimes(1);
+    });
+
     it('does not throw when late Webflow.push throws on DOMContentLoaded; reports via sp.error', async () => {
       restoreReady = stubReadyState('loading');
       const sp = await loadWebflow();
