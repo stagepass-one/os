@@ -14,8 +14,10 @@
     "src/lib/*.js",
     "templates",
     "README.md",
-    "TESTING-macos.md",
-    "LICENSE"
+    "LICENSE",
+    "!**/__tests__/**",
+    "!**/*.test.js",
+    "!**/*.map"
   ],
   "scripts": {
     "start": "node bin/index.js",

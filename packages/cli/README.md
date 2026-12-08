@@ -80,7 +80,7 @@ All commands support `-v, --verbose` where applicable.
 - `stagepass autostart on` records a launchd-safe `PATH` from `brew --prefix` (Apple Silicon `/opt/homebrew`, Intel `/usr/local`) plus `/usr/bin:/bin:/usr/sbin:/sbin`. It does **not** copy your interactive shell environment. `brew` and `caddy` must resolve to shims under that prefix's `bin`/`sbin` (normal Homebrew Cellar symlinks are fine). Missing Homebrew/Caddy aborts **before** writing the plist. Published CLI 2.3.1 and later uses the Homebrew `bin/node` shim when the running node is a versioned Cellar path.
 - Published CLI 2.3.1 and later `stagepass doctor` fails when a LaunchAgent node or CLI path is missing. It warns when that node path is a versioned Homebrew Cellar path, or when the running daemon version differs from the CLI. The fix hint is `stagepass autostart on`.
 - Published CLI requires Node `>=20.17.0`. Node 18 is no longer supported; stay on `@stagepass/cli@2.2.7` if you must remain on Node 18.
-- Manual macOS checklist: [`TESTING-macos.md`](./TESTING-macos.md).
+- Manual macOS checklist (git only, not in the npm tarball): [TESTING-macos.md](https://github.com/stagepass-one/os/blob/master/packages/cli/TESTING-macos.md).
 
 #### macOS permissions (keep these separate)
 
