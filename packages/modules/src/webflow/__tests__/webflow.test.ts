@@ -576,6 +576,24 @@ describe('Webflow module', () => {
       expect(fn).toHaveBeenCalledTimes(1);
     });
 
+    it('rejects a non-string, non-RegExp scope including an object whose toString throws', async () => {
+      document.documentElement.setAttribute('data-wf-page', 'home');
+      const sp = await loadWebflow();
+      const fn = vi.fn();
+      const bad = {
+        toString() {
+          throw new Error('toString boom');
+        },
+      };
+      expect(() => sp.webflow.page(bad as never, fn)).toThrow(
+        /Invalid page scope: must be a string or RegExp/
+      );
+      expect(fn).not.toHaveBeenCalled();
+      expect(sp.error).not.toHaveBeenCalled();
+      sp.webflow.page('home', fn);
+      expect(fn).toHaveBeenCalledTimes(1);
+    });
+
     it('runs when the path matches exactly', async () => {
       restorePath = stubPathname('/about');
       const sp = await loadWebflow();

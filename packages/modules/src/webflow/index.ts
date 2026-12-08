@@ -124,12 +124,11 @@
     if (scope instanceof RegExp) {
       return new RegExp(scope.source, scope.flags.replace(/[gy]/g, '')).test(path);
     }
-    const s = String(scope);
-    if (s.includes('/') || s.includes('*')) {
-      if (s.endsWith('*')) return path.startsWith(s.slice(0, -1));
-      return path === s;
+    if (scope.includes('/') || scope.includes('*')) {
+      if (scope.endsWith('*')) return path.startsWith(scope.slice(0, -1));
+      return path === scope;
     }
-    return pageId() === s;
+    return pageId() === scope;
   }
 
   function currentBreakpoint(): BreakpointPayload {
@@ -182,6 +181,9 @@
 
     function page(scope: string | RegExp, fn: () => void, key?: string): void {
       if (typeof scope === 'string' && !scope.trim()) return;
+      if (typeof scope !== 'string' && !(scope instanceof RegExp)) {
+        throw new Error('Invalid page scope: must be a string or RegExp');
+      }
       if (!claim(fn, key, pageFns, pageKeys)) return;
       if (!matchesPage(scope)) return;
       runSafe(sp, fn);
