@@ -37,7 +37,7 @@ if (sp.webflow) {
 }
 ```
 
-Handler errors go through `sp.error` and do not break other callbacks. A throwing `Webflow.push` is reported the same way and does not escape `ready()` or the `DOMContentLoaded` listener.
+Handler errors go through `sp.error` and do not break other callbacks. A throwing `Webflow.push` is reported the same way and does not escape `ready()` or the `DOMContentLoaded` listener. The handler is not claimed in that case, so a later `ready()` can register it.
 
 ## Re-init interactions
 
@@ -85,6 +85,7 @@ Unknown event names are ignored. The same handler registered twice runs once. Li
 | Path with trailing `*` (`/blog/*`) | pathname prefix |
 | `RegExp` | tested against `location.pathname` (`g` / `y` have no effect; caller `lastIndex` is unchanged) |
 | Empty or whitespace-only string | ignored (does not run, claim, or throw) |
+| Neither a string nor a `RegExp` | throws `Invalid page scope: must be a string or RegExp` (does not claim) |
 
 The same function or `key` registered twice runs once, including when the page did not match. An ignored empty scope does not claim the handler, so the same `fn` can still be registered later with a valid scope.
 

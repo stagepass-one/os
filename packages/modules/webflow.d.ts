@@ -24,7 +24,8 @@ export interface StagepassWebflowAPI {
    * If Webflow is already initialized, `fn` runs now. If `window.Webflow` is a
    * pre-init queue, `fn` is pushed onto it. If Webflow is absent, `fn` runs on
    * `DOMContentLoaded` (or immediately when the document is already parsed).
-   * The same function or `key` registered twice runs once.
+   * The same function or `key` registered twice runs once. A throwing
+   * `Webflow.push` is reported via `sp.error` and does not claim `fn`.
    */
   ready: (fn: () => void, key?: string) => void;
   /**
@@ -40,6 +41,8 @@ export interface StagepassWebflowAPI {
    * A `RegExp` is tested against `location.pathname` (`g` / `y` flags have no effect;
    * the caller's `lastIndex` is not changed).
    * An empty or whitespace-only string scope is ignored (does not run or claim `fn`).
+   * A scope that is neither a string nor a `RegExp` throws
+   * `Invalid page scope: must be a string or RegExp`.
    * The same function or `key` registered twice runs once.
    */
   page: (scope: string | RegExp, fn: () => void, key?: string) => void;
