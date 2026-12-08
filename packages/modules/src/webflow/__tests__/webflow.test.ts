@@ -401,6 +401,13 @@ describe('Webflow module', () => {
       sp.webflow.reinit();
       expect(init).toHaveBeenCalledTimes(1);
     });
+
+    it('is a no-op on a pre-init Webflow array (no destroy/ready/require)', async () => {
+      (window as any).Webflow = [];
+      const sp = await loadWebflow();
+      expect(() => sp.webflow.reinit()).not.toThrow();
+      expect(sp.error).not.toHaveBeenCalled();
+    });
   });
 
   describe('on("breakpoint")', () => {
@@ -451,6 +458,38 @@ describe('Webflow module', () => {
       expect(fn).toHaveBeenCalledTimes(1);
     });
 
+    it('uses the Designer band edges 479/480, 767/768 and 991/992', async () => {
+      let width = 1200;
+      const media = installMatchMedia(() => width);
+      const sp = await loadWebflow();
+      const fn = vi.fn();
+      sp.webflow.on('breakpoint', fn);
+
+      width = 992;
+      media.fire();
+      expect(fn).not.toHaveBeenCalled();
+
+      width = 991;
+      media.fire();
+      expect(fn.mock.calls[0][0]).toEqual({ name: 'tablet', maxWidth: 991 });
+
+      width = 768;
+      media.fire();
+      expect(fn).toHaveBeenCalledTimes(1);
+
+      width = 767;
+      media.fire();
+      expect(fn.mock.calls[1][0]).toEqual({ name: 'mobile-landscape', maxWidth: 767 });
+
+      width = 480;
+      media.fire();
+      expect(fn).toHaveBeenCalledTimes(2);
+
+      width = 479;
+      media.fire();
+      expect(fn.mock.calls[2][0]).toEqual({ name: 'mobile', maxWidth: 479 });
+    });
+
     it('the same breakpoint handler registered twice runs once', async () => {
       let width = 1200;
       const media = installMatchMedia(() => width);
@@ -474,6 +513,62 @@ describe('Webflow module', () => {
       media.fire();
       expect(fn).not.toHaveBeenCalled();
       expect(() => off()).not.toThrow();
+    });
+
+    it('calling unsubscribe twice does not throw; other listeners stay active', async () => {
+      let width = 1200;
+      const media = installMatchMedia(() => width);
+      const sp = await loadWebflow();
+      const a = vi.fn();
+      const b = vi.fn();
+      const offA = sp.webflow.on('breakpoint', a);
+      sp.webflow.on('breakpoint', b);
+      width = 800;
+      media.fire();
+      expect(a).toHaveBeenCalledTimes(1);
+      expect(b).toHaveBeenCalledTimes(1);
+      offA();
+      expect(() => offA()).not.toThrow();
+      width = 500;
+      media.fire();
+      expect(a).toHaveBeenCalledTimes(1);
+      expect(b).toHaveBeenCalledTimes(2);
+    });
+
+    it('treats a missing matchMedia as desktop; on and unsubscribe do not throw', async () => {
+      const original = window.matchMedia;
+      delete (window as any).matchMedia;
+      try {
+        const sp = await loadWebflow();
+        const fn = vi.fn();
+        let off: () => void = () => {};
+        expect(() => {
+          off = sp.webflow.on('breakpoint', fn);
+        }).not.toThrow();
+        expect(() => off()).not.toThrow();
+        expect(fn).not.toHaveBeenCalled();
+      } finally {
+        window.matchMedia = original;
+      }
+    });
+
+    it('treats a throwing matchMedia as desktop; on does not throw', async () => {
+      const original = window.matchMedia;
+      window.matchMedia = () => {
+        throw new Error('matchMedia boom');
+      };
+      try {
+        const sp = await loadWebflow();
+        const fn = vi.fn();
+        let off: () => void = () => {};
+        expect(() => {
+          off = sp.webflow.on('breakpoint', fn);
+        }).not.toThrow();
+        expect(() => off()).not.toThrow();
+        expect(fn).not.toHaveBeenCalled();
+      } finally {
+        window.matchMedia = original;
+      }
     });
 
     it('listener errors do not break other listeners', async () => {
@@ -814,6 +909,34 @@ describe('Webflow module', () => {
       );
       expect(typeof sp.webflow.ready).toBe('function');
       warn.mockRestore();
+    });
+
+    it('finds the loader when only window.sp is set', async () => {
+      const sp = mockLoader();
+      vi.resetModules();
+      delete (window as any).stagepass;
+      delete (globalThis as any).stagepass;
+      delete (window as any).sp;
+      delete (globalThis as any).sp;
+      (window as any).sp = sp;
+      await import('../index.ts');
+      expect(typeof sp.webflow.ready).toBe('function');
+      expect((window as any).stagepass).toBe(sp);
+      expect((window as any).sp).toBe(sp);
+    });
+
+    it('finds the loader when only window.stagepass is set', async () => {
+      const sp = mockLoader();
+      vi.resetModules();
+      delete (window as any).stagepass;
+      delete (globalThis as any).stagepass;
+      delete (window as any).sp;
+      delete (globalThis as any).sp;
+      (window as any).stagepass = sp;
+      await import('../index.ts');
+      expect(typeof sp.webflow.ready).toBe('function');
+      expect((window as any).stagepass).toBe(sp);
+      expect((window as any).sp).toBe(sp);
     });
   });
 });
