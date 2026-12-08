@@ -216,6 +216,44 @@ describe('Cookies Module', () => {
     expect(() => cookies.throw('ok', { path: '/' })).not.toThrow();
     expect(cookies.eat('ok')).toBeNull();
   });
+
+  it('unknown events return a no-op unsubscribe', () => {
+    const cookies = (window as any).stagepass.cookies;
+    const fn = vi.fn();
+    const off = cookies.on('nope', fn);
+    expect(typeof off).toBe('function');
+    cookies.bake('ev3', '1', { path: '/' });
+    cookies.throw('ev3', { path: '/' });
+    expect(fn).not.toHaveBeenCalled();
+    expect(() => off()).not.toThrow();
+  });
+
+  it('the same bake handler registered twice runs once', () => {
+    const cookies = (window as any).stagepass.cookies;
+    const fn = vi.fn();
+    cookies.on('bake', fn);
+    cookies.on('bake', fn);
+    cookies.bake('once', '1', { path: '/' });
+    expect(fn).toHaveBeenCalledTimes(1);
+  });
+
+  it('on(bake) does not fire when bake throws', () => {
+    const cookies = (window as any).stagepass.cookies;
+    const baked: unknown[] = [];
+    cookies.on('bake', (p: unknown) => baked.push(p));
+    expect(() => cookies.bake('', '1', { path: '/' })).toThrow(/Invalid cookie name/);
+    expect(baked).toEqual([]);
+  });
+
+  it('sp.cookie.on is the same subscribe API', () => {
+    const sp = (window as any).stagepass;
+    expect(sp.cookie.on).toBe(sp.cookies.on);
+    const baked: unknown[] = [];
+    const off = sp.cookie.on('bake', (p: unknown) => baked.push(p));
+    sp.cookies.bake('alias', '1', { path: '/' });
+    expect(baked).toEqual([{ name: 'alias' }]);
+    off();
+  });
 });
 
 describe('Cookies Module without loader', () => {

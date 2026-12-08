@@ -47,6 +47,7 @@ export interface StagepassCookiesAPI {
   /**
    * Subscribe to successful bake/throw (including queued bakes flushed by consent, and each cookie in throwAll).
    * Returns an unsubscribe function. Listener errors do not break the cookie operation.
+   * Unknown events are ignored (no-op unsubscribe). The same handler registered twice runs once.
    */
   on: (
     event: StagepassCookieEventName,

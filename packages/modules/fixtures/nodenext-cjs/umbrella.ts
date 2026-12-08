@@ -16,11 +16,22 @@ if (sp.inject) {
 if (sp.cookies) {
   sp.cookies.bake('visited', '1', { days: 30 });
   sp.cookies.eat('visited');
+  const off = sp.cookies.on('bake', (payload) => {
+    void payload.name;
+    void payload.category;
+  });
+  off();
   // @ts-expect-error crumbs expects a string prefix
   sp.cookies.crumbs(5);
+  // @ts-expect-error unknown cookie event
+  sp.cookies.on('nope', () => undefined);
 }
 if (sp.cookie) {
   sp.cookie.bake('x', 'y');
+  const offThrow = sp.cookie.on('throw', (payload) => {
+    void payload.name;
+  });
+  offThrow();
   // @ts-expect-error eat expects a string name
   sp.cookie.eat(5);
 }
