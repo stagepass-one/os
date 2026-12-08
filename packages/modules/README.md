@@ -179,7 +179,7 @@ if (sp.webflow) {
 | :--- | :--- |
 | `ready(fn, key?)` | `Webflow.push` semantics. Absent Webflow.js: `DOMContentLoaded` (or now if the document is already parsed). |
 | `reinit()` | `Webflow.destroy()` / `ready()` / `require('ix2').init()`, each guarded. |
-| `page(scope, fn, key?)` | Run only when `data-wf-page` or a path pattern matches. Empty scope is ignored. RegExp `g`/`y` have no effect. |
+| `page(scope, fn, key?)` | Run only when `data-wf-page` or a path pattern matches. Empty scope is ignored. Non-string/non-RegExp scope throws. RegExp `g`/`y` have no effect. |
 | `on('breakpoint', fn)` | matchMedia bands; emits on change only; returns unsubscribe. |
 
 The same handler or key registered twice runs once. Safe if the script is injected twice.
