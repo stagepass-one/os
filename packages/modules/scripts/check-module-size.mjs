@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
- * Fail when any individual module file in dist/ exceeds the gzip budget.
- * `all.min.js` is a bundle of the original three modules and is not checked.
+ * Fail when any module bundle in dist/ exceeds its gzip budget.
+ * Individual files: 2.5 KB. `all.min.js` (inject + cookies + maintenance): 7.5 KB.
  *
  * Usage: node packages/modules/scripts/check-module-size.mjs
  *        node packages/modules/scripts/check-module-size.mjs /path/to/dist
@@ -15,7 +15,26 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 /** 2.5 KB gzip (roadmap module rule). */
 export const MAX_GZIP_BYTES = 2560;
 
-const BUNDLE_NAME = 'all.min.js';
+/** Combined bundle of the original three modules (3 × 2.5 KB). */
+export const ALL_MAX_GZIP_BYTES = MAX_GZIP_BYTES * 3;
+
+export const BUNDLE_NAME = 'all.min.js';
+
+/**
+ * @param {string} file
+ * @returns {number}
+ */
+export function budgetFor(file) {
+  return file === BUNDLE_NAME ? ALL_MAX_GZIP_BYTES : MAX_GZIP_BYTES;
+}
+
+/**
+ * @param {number} max
+ * @returns {string}
+ */
+export function budgetLabel(max) {
+  return max === ALL_MAX_GZIP_BYTES ? '3 × 2.5 KB' : '2.5 KB';
+}
 
 /**
  * @param {string} distDir
@@ -26,10 +45,10 @@ export function measureModuleFiles(distDir) {
     throw new Error(`modules dist not found: ${distDir}`);
   }
   const names = readdirSync(distDir)
-    .filter((name) => name.endsWith('.min.js') && name !== BUNDLE_NAME)
+    .filter((name) => name.endsWith('.min.js'))
     .sort();
   if (names.length === 0) {
-    throw new Error(`no individual module files in ${distDir}`);
+    throw new Error(`no module bundles in ${distDir}`);
   }
   return names.map((name) => {
     const buf = readFileSync(join(distDir, name));
@@ -43,11 +62,11 @@ export function measureModuleFiles(distDir) {
 
 /**
  * @param {{ file: string, raw: number, gzip: number }[]} rows
- * @param {number} [max]
+ * @param {number} [max] when set, applies to every row (tests)
  * @returns {{ ok: boolean, over: { file: string, gzip: number }[] }}
  */
-export function evaluateBudget(rows, max = MAX_GZIP_BYTES) {
-  const over = rows.filter((row) => row.gzip > max);
+export function evaluateBudget(rows, max) {
+  const over = rows.filter((row) => row.gzip > (max ?? budgetFor(row.file)));
   return { ok: over.length === 0, over };
 }
 
@@ -59,21 +78,21 @@ function main(argv = process.argv.slice(2)) {
   const distDir = argv[0] ? argv[0] : defaultDist();
   const rows = measureModuleFiles(distDir);
   for (const row of rows) {
-    console.log(
-      `${row.file}  raw=${row.raw}  gzip=${row.gzip}  budget=${MAX_GZIP_BYTES}`
-    );
+    const max = budgetFor(row.file);
+    console.log(`${row.file}  raw=${row.raw}  gzip=${row.gzip}  budget=${max}`);
   }
   const result = evaluateBudget(rows);
   if (!result.ok) {
     for (const row of result.over) {
+      const max = budgetFor(row.file);
       console.error(
-        `${row.file} gzip ${row.gzip} exceeds ${MAX_GZIP_BYTES} bytes (2.5 KB)`
+        `${row.file} gzip ${row.gzip} exceeds ${max} bytes (${budgetLabel(max)})`
       );
     }
     process.exitCode = 1;
     return;
   }
-  console.log(`ok: ${rows.length} module file(s) within ${MAX_GZIP_BYTES} bytes gzip`);
+  console.log(`ok: ${rows.length} module bundle(s) within gzip budget`);
 }
 
 const isDirect =
