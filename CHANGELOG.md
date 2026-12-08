@@ -11,6 +11,10 @@ Packages are versioned independently: `@stagepass/cli`, `@stagepass/loader`, `@s
 
 ## Unreleased
 
+### `@stagepass/cli`
+
+- Origins: `@` in a pasted URL's path, query or fragment is no longer treated as credentials; only `@` in the authority is rejected (#175).
+
 ### Repo
 
 - Upgrade fixture matrix (`scripts/upgrade-matrix.sh`, Docker, fixtures CLI `2.2.7` / `2.3.0` / `2.4.0`): required before every CLI release on `[self-hosted, cerebro]` (`RELEASING.md`, workflow `upgrade-matrix.yml`) (#143).

@@ -57,8 +57,10 @@ export function isBroadWebflowWildcard(entry) {
 
 /**
  * Strip a pasted URL (or bare host with path/port) down to a hostname candidate.
- * http(s) only; keeps a leading `*.` wildcard; strips path/query/fragment;
- * strips default HTTPS port `:443` and rejects any other port.
+ * http(s) only; keeps a leading `*.` wildcard; strips path/query/fragment first
+ * (cut the authority at the first `/`, `?` or `#`), then rejects credentials
+ * only if `@` is in the authority; strips default HTTPS port `:443` and rejects
+ * any other port.
  *
  * @param {string} input Lowercased raw string (no whitespace/controls).
  * @returns {{ ok: true, host: string } | { ok: false, error: string }}
@@ -80,14 +82,15 @@ function extractOriginHostname(input) {
     }
   }
 
-  if (raw.includes('@')) {
-    return { ok: false, error: 'Origin must not contain credentials.' };
-  }
-
-  // Host only: drop path, query, and fragment (including a trailing slash).
+  // Host only: drop path, query, and fragment (including a trailing slash)
+  // before checking credentials, so `@` in those parts is not treated as userinfo.
   const hostPart = raw.split(/[/?#]/, 1)[0];
   if (!hostPart) {
     return { ok: false, error: 'Origin entry is empty.' };
+  }
+
+  if (hostPart.includes('@')) {
+    return { ok: false, error: 'Origin must not contain credentials.' };
   }
 
   // Ports: allow stripping the default HTTPS port; reject any other.
