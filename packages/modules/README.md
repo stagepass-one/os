@@ -47,7 +47,7 @@ Published files today: `dist/inject.min.js`, `dist/cookies.min.js`, `dist/mainte
 
 ### Injector (`inject.min.js`)
 
-Registers `sp.inject` (also `stagepass.inject`). Accepts a single options object, an array, or `{ scripts, styles }`.
+Registers `sp.inject` (also `stagepass.inject`). Accepts a single options object, an array, or `{ scripts, styles }`. Full docs: [modules-inject.md](../../docs/modules-inject.md).
 
 ```js
 await sp.inject({
@@ -92,7 +92,7 @@ Deduplication: skips when `id` already exists or a matching `script[src]` / `lin
 
 ### Cookies (`cookies.min.js`)
 
-Registers `sp.cookies` and singular alias `sp.cookie`. Cookie helpers only, **not** a consent manager or legal compliance solution. A tiny optional consent hook (`sp.consent`) can gate categorized writes.
+Registers `sp.cookies` and singular alias `sp.cookie`. Cookie helpers only, **not** a consent manager or legal compliance solution. A tiny optional consent hook (`sp.consent`) can gate categorized writes. Full docs: [modules-cookies.md](../../docs/modules-cookies.md).
 
 ```js
 sp.cookies.bake('token', 'abc123', { days: 7, path: '/' });
@@ -135,7 +135,7 @@ Notes: `HttpOnly` cookies are invisible to JS; use the same `path`/`domain` to d
 
 ### Maintenance (`maintenance.min.js`)
 
-Client-side full-page overlay for visitors when enabled. **Not access protection**: page HTML remains in the document. This module does **not** inject `noindex`; SEO handling belongs to the site.
+Client-side full-page overlay for visitors when enabled. **Not access protection**: page HTML remains in the document. This module does **not** inject `noindex`; SEO handling belongs to the site. Full docs: [modules-maintenance.md](../../docs/modules-maintenance.md).
 
 Off unless `data-stagepass-maintenance="true"` on the module script tag (or enabled programmatically).
 

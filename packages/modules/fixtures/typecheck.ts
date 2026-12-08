@@ -25,9 +25,18 @@ if (api.cookies) {
   api.cookies.throwAll({ category: 'analytics' });
   api.cookies.jar();
   api.cookies.crumbs('a');
+  const offBake = api.cookies.on('bake', (payload) => {
+    void payload.name;
+    void payload.category;
+  });
+  offBake();
 }
 if (api.cookie) {
   api.cookie.bake('x', 'y');
+  const offThrow = api.cookie.on('throw', (payload) => {
+    void payload.name;
+  });
+  offThrow();
 }
 if (api.consent) {
   api.consent.set((category) => category !== 'marketing');

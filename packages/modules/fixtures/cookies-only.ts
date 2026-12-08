@@ -8,6 +8,19 @@
 if (sp.cookies) {
   sp.cookies.bake('visited', '1', { days: 30, sameSite: 'Lax' });
   sp.cookies.eat('visited');
+  const off = sp.cookies.on('bake', (payload) => {
+    void payload.name;
+    void payload.category;
+  });
+  off();
+  if (sp.cookie) {
+    const offThrow = sp.cookie.on('throw', (payload) => {
+      void payload.name;
+    });
+    offThrow();
+  }
+  // @ts-expect-error unknown cookie event
+  sp.cookies.on('nope', () => undefined);
 }
 if (sp.consent) {
   sp.consent.set((category) => category === 'necessary');
