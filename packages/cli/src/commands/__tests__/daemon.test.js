@@ -1,6 +1,6 @@
 import { describe, it, expect, vi } from 'vitest';
 import { createRequire } from 'node:module';
-import { daemon, isPermanentDaemonFailure } from '../daemon.js';
+import { daemon, isPermanentDaemonFailure, runNonInteractiveCertsCheck } from '../daemon.js';
 
 const CLI_VERSION = createRequire(import.meta.url)('../../../package.json').version;
 
@@ -31,7 +31,7 @@ describe('daemon', () => {
     expect(logs.some((l) => /Caddyfile missing/.test(l))).toBe(true);
   });
 
-  it('skips TLS handshakes on cold start and exits 0 on bind failure', async () => {
+  it('exits 0 on bind failure without KeepAlive loop', async () => {
     const logs = [];
     const certCalls = [];
     const code = await daemon({
@@ -42,13 +42,17 @@ describe('daemon', () => {
       log: (msg) => logs.push(msg),
       notify: async () => {},
       ensurePhpFpm: async () => ({ ok: true, action: 'start' }),
-      exec: async (file, args) => {
-        certCalls.push({ file, args });
-        if (file === 'security') {
-          return { stdout: '', stderr: '', code: 0 };
-        }
-        return { stdout: '', stderr: '', code: 0 };
+      loadProjects: async () => ({ projects: { 'demo.sp': {} } }),
+      runCertsCheck: async (opts) => {
+        certCalls.push(opts);
+        return {
+          root: { status: 'ok', reason: 'ok' },
+          trust: { trusted: true },
+          orphans: [],
+          handshakes: [],
+        };
       },
+      exec: async () => ({ stdout: '', stderr: '', code: 0 }),
       runForeground: async () => {
         throw Object.assign(new Error('listen tcp :443: bind: address already in use'), {
           stderr: 'EADDRINUSE',
@@ -56,13 +60,151 @@ describe('daemon', () => {
       },
     });
 
-    // runCertsCheck may try to read root CA; absence is fine (logged, continues).
     expect(code).toBe(0);
+    expect(certCalls).toHaveLength(1);
+    expect(certCalls[0].skipHandshake).toBe(true);
     expect(logs.some((l) => /bind|EADDRINUSE|Port 443/i.test(l))).toBe(true);
-    // No TLS connect attempts: handshake would require domains + skipHandshake false.
-    // We assert daemon asked for skip via successful start path without hanging.
-    expect(logs.some((l) => /certs tls /.test(l))).toBe(false);
-    expect(certCalls.every((c) => Array.isArray(c.args))).toBe(true);
+    expect(logs.some((l) => /certs tls /i.test(l))).toBe(false);
+  });
+
+  it('runs non-interactive certs check on start (no TLS, no sudo, no prompt)', async () => {
+    const logs = [];
+    const notifications = [];
+    const certCalls = [];
+    const execCalls = [];
+    const code = await daemon({
+      caddyfilePath: '/tmp/Caddyfile',
+      projectsPath: '/tmp/projects.json',
+      logsDir: '/tmp/stagepass-logs-test',
+      pathExists: async (p) => p === '/tmp/Caddyfile',
+      log: (msg) => logs.push(msg),
+      recordState: false,
+      ensurePhpFpm: async () => ({ ok: true, action: 'start' }),
+      loadProjects: async () => ({ projects: { 'demo.sp': {} } }),
+      exec: async (file, args) => {
+        execCalls.push({ file, args: args || [] });
+        return { stdout: '', stderr: '', code: 0 };
+      },
+      runCertsCheck: async (opts) => {
+        certCalls.push(opts);
+        return {
+          root: { status: 'fail', reason: 'missing root' },
+          trust: { trusted: false, error: 'no fingerprint' },
+          orphans: [{ sha1: 'AA' }],
+          handshakes: [],
+        };
+      },
+      notify: async ({ body }) => {
+        notifications.push(body);
+      },
+      runForeground: async () => ({ stdout: '', stderr: '', code: 0 }),
+    });
+    expect(code).toBe(0);
+    expect(certCalls).toHaveLength(1);
+    expect(certCalls[0].skipHandshake).toBe(true);
+    expect(certCalls[0].domains).toEqual(['demo.sp']);
+    expect(certCalls[0].confirm).toBeUndefined();
+    expect(logs.some((l) => /certs root: fail missing root/.test(l))).toBe(true);
+    expect(logs.some((l) => /certs trust: NOT trusted/.test(l))).toBe(true);
+    expect(logs.some((l) => /certs orphans: 1/.test(l))).toBe(true);
+    expect(notifications.some((n) => /not trusted/i.test(n))).toBe(true);
+    expect(notifications.some((n) => /root problem/i.test(n))).toBe(true);
+    expect(execCalls.every((c) => c.file !== 'sudo')).toBe(true);
+  });
+
+  it('runNonInteractiveCertsCheck calls existing certs check without prompts or sudo', async () => {
+    const execCalls = [];
+    const exec = async (file, args) => {
+      execCalls.push({ file, args: args || [] });
+      return { stdout: '', stderr: '', code: 0 };
+    };
+    const checkOpts = [];
+    const logs = [];
+    const notifications = [];
+    await runNonInteractiveCertsCheck({
+      exec,
+      log: (msg) => logs.push(msg),
+      notifyProblem: async (body) => {
+        notifications.push(body);
+      },
+      loadProjects: async () => ({ projects: {} }),
+      runCertsCheck: async (opts) => {
+        checkOpts.push(opts);
+        return {
+          root: { status: 'ok', reason: 'ok' },
+          trust: { trusted: true },
+          orphans: [],
+        };
+      },
+    });
+    expect(checkOpts).toHaveLength(1);
+    expect(checkOpts[0].exec).toBe(exec);
+    expect(checkOpts[0].skipHandshake).toBe(true);
+    expect(checkOpts[0].confirm).toBeUndefined();
+    expect(checkOpts[0].yes).toBeUndefined();
+    expect(logs.some((l) => /certs root: ok/.test(l))).toBe(true);
+    expect(logs.some((l) => /certs trust: trusted/.test(l))).toBe(true);
+    expect(notifications).toEqual([]);
+    expect(execCalls.every((c) => c.file !== 'sudo')).toBe(true);
+  });
+
+  it('continues to caddy run if certs check throws', async () => {
+    const order = [];
+    const code = await daemon({
+      caddyfilePath: '/tmp/Caddyfile',
+      projectsPath: '/tmp/projects.json',
+      logsDir: '/tmp/stagepass-logs-test',
+      pathExists: async (p) => p === '/tmp/Caddyfile',
+      log: () => {},
+      notify: async () => {},
+      recordState: false,
+      ensurePhpFpm: async () => {
+        order.push('php');
+        return { ok: true, action: 'start' };
+      },
+      exec: async () => ({ stdout: '', stderr: '', code: 0 }),
+      runNonInteractiveCertsCheck: async () => {
+        order.push('certs');
+        throw new Error('certs exploded');
+      },
+      runForeground: async () => {
+        order.push('caddy');
+        return { stdout: '', stderr: '', code: 0 };
+      },
+    });
+    expect(code).toBe(0);
+    expect(order).toEqual(['php', 'certs', 'caddy']);
+  });
+
+  it('never sudo, kill, or signals port-443 processes', async () => {
+    const calls = [];
+    const code = await daemon({
+      caddyfilePath: '/tmp/Caddyfile',
+      projectsPath: '/tmp/projects.json',
+      logsDir: '/tmp/stagepass-logs-test',
+      pathExists: async (p) => p === '/tmp/Caddyfile',
+      log: () => {},
+      notify: async () => {},
+      recordState: false,
+      loadProjects: async () => ({ projects: {} }),
+      exec: async (file, args) => {
+        calls.push({ file, args: args || [] });
+        return { stdout: '', stderr: '', code: 0 };
+      },
+      runForeground: async (file, args) => {
+        calls.push({ file, args: args || [] });
+        return { stdout: '', stderr: '', code: 0 };
+      },
+    });
+    expect(code).toBe(0);
+    expect(calls.some((c) => c.file === 'sudo' || c.file === 'kill')).toBe(false);
+    expect(
+      calls.some((c) => (c.args || []).some((a) => /^-?KILL$|^-9$|^kill$/i.test(String(a))))
+    ).toBe(false);
+    expect(calls.some((c) => c.file === 'lsof')).toBe(false);
+    expect(
+      calls.some((c) => c.file === 'caddy' && c.args[0] === 'run')
+    ).toBe(true);
   });
 
   it('exits 1 on unexpected caddy failure so KeepAlive can retry', async () => {

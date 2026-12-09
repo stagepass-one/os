@@ -39,14 +39,77 @@ async function safeNotify(opts) {
 }
 
 /**
+ * Non-interactive certs check for the daemon (log + notify only).
+ *
+ * Calls existing `runCertsCheck` before `caddy run`. Never prompts, repairs,
+ * sudoes, or attempts TLS handshakes (Caddy is not up yet). Failures must
+ * not abort the daemon.
+ *
+ * @param {object} ctx
+ * @param {import('../lib/exec.js').ExecFn} ctx.exec
+ * @param {(msg: string) => void} ctx.log
+ * @returns {Promise<void>}
+ */
+export async function runNonInteractiveCertsCheck(ctx) {
+  const log = ctx.log || (() => {});
+  const exec = ctx.exec;
+  const load = ctx.loadProjects || loadProjects;
+  const check = ctx.runCertsCheck || runCertsCheck;
+  const notifyProblem =
+    ctx.notifyProblem ||
+    ((body) =>
+      safeNotify({
+        exec,
+        notify: ctx.notify,
+        body,
+      }));
+
+  const projectsPath = ctx.projectsPath || getProjectsPath();
+  const doc = await load(projectsPath);
+  const domains = Object.keys(doc.projects || {});
+  const report = await check({
+    exec,
+    domains,
+    skipHandshake: true,
+    handshakeTimeoutMs: 2000,
+    pathExists: ctx.pathExists,
+  });
+
+  log(`certs root: ${report.root?.status} ${report.root?.reason || ''}`.trim());
+  log(
+    `certs trust: ${report.trust?.trusted ? 'trusted' : 'NOT trusted'}${
+      report.trust?.error ? ` (${report.trust.error})` : ''
+    }`
+  );
+  if (report.orphans?.length) {
+    log(
+      `certs orphans: ${report.orphans.length} (report only; SHA-1 ${report.orphans
+        .map((o) => o.sha1 || '?')
+        .join(', ')})`
+    );
+  }
+  if (report.trust && !report.trust.trusted) {
+    await notifyProblem(
+      'Caddy local CA is not trusted. Run: stagepass certs trust'
+    );
+  }
+  if (report.root?.status === 'fail') {
+    await notifyProblem(`Certificate root problem: ${report.root.reason}`);
+  }
+}
+
+/**
  * Non-interactive foreground daemon for LaunchAgent use.
  * Never uses sudo. Ensures PHP-FPM, runs certs check (log only, no TLS handshake),
  * then `caddy run`. Problems are reported via macOS notifications (best effort).
+ * Never kills processes on port 443.
  *
  * @param {object} [options]
  * @param {import('../lib/exec.js').ExecFn} [options.exec]
  * @param {(file: string, args: string[], opts?: object) => Promise<unknown>} [options.runForeground]
  * @param {(msg: string) => void} [options.log]
+ * @param {(ctx: object) => Promise<void>} [options.runNonInteractiveCertsCheck]
+ * @param {typeof runCertsCheck} [options.runCertsCheck]
  * @returns {Promise<number>}
  */
 export async function daemon(options = {}) {
@@ -115,45 +178,22 @@ export async function daemon(options = {}) {
     });
   }
 
-  // Non-interactive cert check (log only; never prompts; never repairs).
+  // Non-interactive cert check (log only; never prompts; never repairs; never sudo).
   // Skip TLS handshakes: Caddy is not running yet during cold start.
   try {
-    const projectsPath = options.projectsPath || getProjectsPath();
-    const doc = await loadProjects(projectsPath);
-    const domains = Object.keys(doc.projects || {});
-    const report = await runCertsCheck({
+    const hook =
+      options.runNonInteractiveCertsCheck || runNonInteractiveCertsCheck;
+    await hook({
       exec,
-      domains,
-      skipHandshake: true,
-      handshakeTimeoutMs: 2000,
+      log,
+      notify: options.notify,
+      notifyProblem: (body) =>
+        safeNotify({ exec, notify: options.notify, body }),
+      projectsPath: options.projectsPath || getProjectsPath(),
+      pathExists,
+      runCertsCheck: options.runCertsCheck,
+      loadProjects: options.loadProjects,
     });
-    log(`certs root: ${report.root.status} ${report.root.reason}`);
-    log(
-      `certs trust: ${report.trust?.trusted ? 'trusted' : 'NOT trusted'}${
-        report.trust?.error ? ` (${report.trust.error})` : ''
-      }`
-    );
-    if (report.orphans?.length) {
-      log(
-        `certs orphans: ${report.orphans.length} (report only; SHA-1 ${report.orphans
-          .map((o) => o.sha1 || '?')
-          .join(', ')})`
-      );
-    }
-    if (report.trust && !report.trust.trusted) {
-      await safeNotify({
-        exec,
-        notify: options.notify,
-        body: 'Caddy local CA is not trusted. Run: stagepass certs trust',
-      });
-    }
-    if (report.root.status === 'fail') {
-      await safeNotify({
-        exec,
-        notify: options.notify,
-        body: `Certificate root problem: ${report.root.reason}`,
-      });
-    }
   } catch (error) {
     log(
       `certs check failed (continuing): ${
