@@ -157,6 +157,15 @@ export interface StagepassAPI {
    * @returns whether registration succeeded
    */
   use: (name: string, version: string, factory: StagepassModuleFactory) => boolean;
+  /**
+   * Start a session (same values as `?stagepass=`, including `debug`). Reloads on success.
+   * Non-strings and invalid domains warn, return `false`, and change nothing.
+   */
+  connect: (domain: string) => boolean;
+  /**
+   * End the session and reload. Always returns `true`.
+   */
+  disconnect: () => boolean;
 }
 
 declare global {
@@ -165,6 +174,11 @@ declare global {
     sp: StagepassAPI;
     /** Optional folder for flag.min.js / flag-card.min.js when the loader is inlined or bundled (2.3.1+). http(s) or relative only. */
     stagepassFlagBase?: string;
+    /**
+     * When exactly `true`, do not start a session from `?stagepass=`.
+     * Set before the loader runs. Cannot re-enable `data-stagepass-disable-url-param="true"`.
+     */
+    stagepassDisableUrlParam?: boolean;
   }
 
   // Global aliases (same object as window.stagepass)

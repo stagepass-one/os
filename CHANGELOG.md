@@ -21,6 +21,7 @@ Packages are versioned independently: `@stagepass/cli`, `@stagepass/loader`, `@s
 
 ### `@stagepass/loader`
 
+- Opt-out for starting a session via `?stagepass=`: `data-stagepass-disable-url-param="true"` on the loader tag, or `window.stagepassDisableUrlParam = true` before the loader runs (only those exact values; strictest wins). `sp.connect(domain)` / `sp.disconnect()` start and end sessions from the console and reload on success (#33).
 - Extensionless self-hosted loader URLs (for example `/assets/stagepass` or `/loader` on another host) resolve session chunks from the script's parent folder again, as in 2.5.1. Stagepass CDN aliases (`/loader@2`, `/loader@2.5.1`, optional trailing slash) stay folders so #161 does not regress (#173).
 
 ### Repo

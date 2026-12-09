@@ -11,18 +11,9 @@ export function applyScriptLoadOrder(
   script: HTMLScriptElement,
   source: Element
 ): void {
-  const hadAsync = source.hasAttribute('async');
-  const hadDefer = source.hasAttribute('defer');
-
-  if (hadAsync) {
-    script.async = true;
-  } else {
-    // Critical: keep insertion order for classic scripts
-    script.async = false;
-    if (!hadDefer) {
-      script.defer = true;
-    }
-  }
+  const a = source.hasAttribute('async');
+  script.async = a;
+  if (!a && !source.hasAttribute('defer')) script.defer = true;
 }
 
 export const NOCACHE_ATTR = 'data-stagepass-nocache';
@@ -41,6 +32,5 @@ export const NOCACHE_ATTR = 'data-stagepass-nocache';
  * @param el - Asset element (`script[data-src]` / `link[data-href]`)
  */
 export function isNoCacheEnabled(el: Element): boolean {
-  if (!el.hasAttribute(NOCACHE_ATTR)) return false;
-  return el.getAttribute(NOCACHE_ATTR) !== 'false';
+  return el.hasAttribute(NOCACHE_ATTR) && el.getAttribute(NOCACHE_ATTR) !== 'false';
 }

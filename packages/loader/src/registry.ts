@@ -4,10 +4,8 @@
  * @param version - e.g. `2.1.0`
  */
 export function majorFromVersion(version: string): number | null {
-  if (!version || typeof version !== 'string') return null;
-  const m = version.trim().match(/^(\d+)/);
-  if (!m) return null;
-  const n = Number(m[1]);
+  const m = typeof version == 'string' && version.trim().match(/^(\d+)/);
+  const n = m ? +m[1] : NaN;
   return Number.isFinite(n) ? n : null;
 }
 
