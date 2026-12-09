@@ -13,6 +13,7 @@ Packages are versioned independently: `@stagepass/cli`, `@stagepass/loader`, `@s
 
 ### `@stagepass/cli`
 
+- Internal: drop unused `exact: true` on `buildWebflowSnippets` / `defaultSnippetPins`. Default snippets stay on the major alias `@2`; exact pins remain documented for hand-edited embeds (#177).
 - `stagepass start` with autostart on reloads Caddy when the LaunchAgent is already running and `127.0.0.1:443` is listening, instead of `launchctl kickstart -k` (which dropped port 443 for a few seconds). After that autostart path it waits up to 10s for 443 before reporting success; timeout exits 1 and suggests `stagepass doctor` (#159).
 - Origins: hostnames longer than 253 characters are rejected (RFC 1035; #176).
 - npm tarball no longer includes `TESTING-macos.md` (maintainer checklist stays in git). `package.json` `files` also excludes `__tests__`, `*.test.js`, and `*.map`. No runtime change (#140).
