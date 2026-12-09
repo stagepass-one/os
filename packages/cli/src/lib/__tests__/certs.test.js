@@ -17,6 +17,10 @@ import {
   isCaddyServing443,
   domainsNeedingSiteCertRenewal,
 } from '../certs.js';
+import {
+  formatSecurityFindCertificate,
+  makeSelfSignedCertificate,
+} from './helpers/make-test-cert.js';
 
 /** @param {import('node:crypto').X509Certificate} peer */
 function mockTlsConnect(peer) {
@@ -429,5 +433,192 @@ describe('[M-2] no 90-day warning for short-lived leaves', () => {
     );
     const now = new Date(new Date(cert.validTo).getTime() - 10 * 24 * 60 * 60 * 1000);
     expect(assessCertificateValidity(cert, { now }).status).toBe('warn');
+  });
+});
+
+describe('generated throwaway certificates (node:crypto)', () => {
+  it('warns below 90 days, fails expired / not-yet-valid, ok otherwise', () => {
+    const now = new Date('2026-06-01T00:00:00Z');
+    const { cert } = makeSelfSignedCertificate({
+      cn: 'Generated Test CA',
+      now,
+      notBefore: new Date('2026-01-01T00:00:00Z'),
+      notAfter: new Date('2026-07-01T00:00:00Z'),
+      isCa: true,
+    });
+    expect(
+      assessCertificateValidity(cert, { now: new Date('2026-06-15T00:00:00Z') })
+        .status
+    ).toBe('warn');
+    expect(
+      assessCertificateValidity(cert, { now: new Date('2026-08-01T00:00:00Z') })
+        .status
+    ).toBe('fail');
+    expect(
+      assessCertificateValidity(cert, { now: new Date('2025-12-01T00:00:00Z') })
+        .status
+    ).toBe('fail');
+    expect(
+      assessCertificateValidity(cert, {
+        now: new Date('2026-01-15T00:00:00Z'),
+        warnDays: 10,
+      }).status
+    ).toBe('ok');
+  });
+
+  it('covers SAN hostnames from a generated leaf', () => {
+    const { cert } = makeSelfSignedCertificate({
+      cn: 'leaf',
+      dnsNames: ['demo.sp', 'localhost'],
+      isCa: false,
+      validDays: 30,
+    });
+    expect(certificateCoversHostname(cert, 'demo.sp')).toBe(true);
+    expect(certificateCoversHostname(cert, 'localhost')).toBe(true);
+    expect(certificateCoversHostname(cert, 'other.sp')).toBe(false);
+  });
+
+  it('compares generated fingerprints to a security fixture (no real keychain)', async () => {
+    const root = makeSelfSignedCertificate({ cn: 'Caddy Local Authority' });
+    const orphan = makeSelfSignedCertificate({
+      cn: 'Caddy Local Authority - old',
+    });
+    const stdout = formatSecurityFindCertificate([
+      {
+        fingerprint256: root.fingerprint256,
+        fingerprint: root.fingerprint,
+        label: 'Caddy Local Authority - current',
+      },
+      {
+        fingerprint256: orphan.fingerprint256,
+        fingerprint: orphan.fingerprint,
+        label: 'Caddy Local Authority - old',
+      },
+    ]);
+    const trust = await inspectKeychainTrust({
+      rootFingerprintSha256: root.fingerprint256,
+      exec: async (file, args) => {
+        expect(file).toBe('security');
+        expect(args).toContain('find-certificate');
+        expect(args).not.toContain('delete-certificate');
+        return { stdout, stderr: '', code: 0 };
+      },
+    });
+    expect(trust.trusted).toBe(true);
+    expect(trust.orphans).toHaveLength(1);
+    expect(trust.orphans[0].sha256).toBe(
+      normalizeFingerprint(orphan.fingerprint256)
+    );
+  });
+
+  it('reports untrusted when security find-certificate fails', async () => {
+    const trust = await inspectKeychainTrust({
+      rootFingerprintSha256: 'AA'.repeat(32),
+      exec: async () => {
+        throw new Error('security: SecKeychainSearchCopyNext failed');
+      },
+    });
+    expect(trust.trusted).toBe(false);
+    expect(trust.entries).toEqual([]);
+    expect(trust.error).toMatch(/SecKeychainSearchCopyNext/);
+  });
+
+  it('checkLocalRootCa fails for missing and invalid PEM', async () => {
+    const missing = await checkLocalRootCa({
+      rootPath: '/tmp/sp-missing-root.crt',
+      pathExists: async () => false,
+    });
+    expect(missing.status).toBe('fail');
+    expect(missing.reason).toMatch(/not found/i);
+
+    const invalid = await checkLocalRootCa({
+      rootPath: '/tmp/sp-bad-root.crt',
+      pathExists: async () => true,
+      readFile: async () => 'not a certificate',
+    });
+    expect(invalid.status).toBe('fail');
+    expect(invalid.reason).toMatch(/Invalid root CA PEM/);
+  });
+
+  it('handshake times out, errors, and rejects a missing peer cert', async () => {
+    const timedOut = await handshakeLocalDomain({
+      servername: 'demo.sp',
+      timeoutMs: 5,
+      connect: () => {
+        const handlers = {};
+        const socket = {
+          destroy() {},
+          on(event, fn) {
+            handlers[event] = fn;
+          },
+        };
+        process.nextTick(() => handlers.timeout?.());
+        return socket;
+      },
+    });
+    expect(timedOut.status).toBe('fail');
+    expect(timedOut.reason).toMatch(/timed out/i);
+
+    const refused = await handshakeLocalDomain({
+      servername: 'demo.sp',
+      connect: () => {
+        const handlers = {};
+        const socket = {
+          destroy() {},
+          on(event, fn) {
+            handlers[event] = fn;
+          },
+        };
+        process.nextTick(() => handlers.error?.(new Error('ECONNREFUSED')));
+        return socket;
+      },
+    });
+    expect(refused.status).toBe('fail');
+    expect(refused.reason).toMatch(/ECONNREFUSED/);
+
+    const noPeer = await handshakeLocalDomain({
+      servername: 'demo.sp',
+      connect: (_opts, onSecure) => {
+        const socket = {
+          getPeerX509Certificate: () => null,
+          destroy() {},
+          on() {},
+        };
+        process.nextTick(() => onSecure());
+        return socket;
+      },
+    });
+    expect(noPeer.status).toBe('fail');
+    expect(noPeer.reason).toMatch(/No peer certificate/);
+  });
+
+  it('runCertsCheck never shells out to sudo or delete-certificate', async () => {
+    const root = makeSelfSignedCertificate({ cn: 'Caddy Local Authority' });
+    const calls = [];
+    await runCertsCheck({
+      rootPath: '/tmp/generated-root.crt',
+      skipHandshake: true,
+      now: new Date(
+        new Date(root.cert.validFrom).getTime() + 24 * 60 * 60 * 1000
+      ),
+      pathExists: async (p) => p === '/tmp/generated-root.crt',
+      readFile: async () => root.pem,
+      exec: async (file, args = []) => {
+        calls.push({ file, args });
+        if (file === 'sudo') throw new Error('must not call sudo');
+        if (file === 'security') {
+          return {
+            stdout: formatSecurityFindCertificate([root]),
+            stderr: '',
+            code: 0,
+          };
+        }
+        return { stdout: '', stderr: '', code: 0 };
+      },
+    });
+    expect(calls.every((c) => c.file === 'security')).toBe(true);
+    expect(calls.some((c) => c.args.includes('delete-certificate'))).toBe(
+      false
+    );
   });
 });
