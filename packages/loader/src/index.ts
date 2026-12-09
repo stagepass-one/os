@@ -361,16 +361,9 @@ declare const __STAGEPASS_VERSION__: string;
       const opt = attr('flag-base') ?? W.stagepassFlagBase;
       let base = flagBase(opt, false);
       if (opt != null && !base) spWarn('Ignored flag base (http(s) or relative only): ' + cut(String(opt), 99));
-      // Folder only for Stagepass CDN aliases (loader@<major> / loader@<exact>, optional
-      // trailing slash) or a URL that already ends in `/`. Other extensionless last
-      // segments are files, as in 2.5.1 (self-hosted rewrites; os#173, os#161).
+      // Folder: CDN alias loader@<major|exact> or trailing slash; else file (os#173, os#161).
       const src = (loaderScript && loaderScript.src) || '';
-      const path = src.split(/[?#]/)[0];
-      const last = path.split('/').pop() || '';
-      const folder =
-        /\/$/.test(path) ||
-        /^loader@(?:\d+(?:\.x)?|\d+\.\d+\.\d+(?:-[\w.]+)?)$/.test(last);
-      base = base || flagBase(src, !folder);
+      base = base || flagBase(src, !/^$|^loader@\d/.test(fileOf(src)));
       if (!base) {
         base = `https://cdn.jsdelivr.net/npm/@stagepass/loader@${PKG_VERSION}/dist/`;
         if (debug) spWarn('Loader URL unknown, flag loads from ' + base + '. Set data-stagepass-flag-base');
