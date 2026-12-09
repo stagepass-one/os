@@ -65,9 +65,22 @@ stagepass start
 - [ ] If macOS prompts **Node** for **Desktop** (or another folder) access because the project/test pack lives there, grant that folder only, not Full Disk Access
 - [ ] Prefer a stable `npm install -g @stagepass/cli` path for acceptance; temporary Desktop test packs are fine for a one-off check but refresh autostart before deleting them
 
+## Issue #8 acceptance scenarios
+
+Maintainer Mac run for Package 2. Autostart/daemon is this slice; certs/doctor items are listed so the checklist matches the issue.
+
+- [ ] **Login:** after logout and login, LaunchAgent starts `stagepass daemon`; `https://<project>.sp` loads
+- [ ] **Reboot:** after reboot, the agent starts again without an interactive `stagepass start`
+- [ ] **Crash restart:** `kill -9` the daemon pid (not a port-443 bind failure); launchd KeepAlive restarts it. If port 443 cannot bind, daemon exits `0` and does **not** restart-loop
+- [ ] **`autostart off`:** `launchctl bootout` plus plist removed; does not return at next login. `stop` with autostart still on only lasts until next login
+- [ ] **Keychain trust:** `stagepass certs trust`; System keychain has the Caddy local CA
+- [ ] **Browsers:** Safari / Chrome / Firefox show a valid certificate for `https://<project>.sp`
+- [ ] **CA deleted:** after the local CA folder is gone, `certs check` fails; `certs renew --root` moves a backup (never deletes) and prints a trust hint
+- [ ] **Old root in keychain:** orphan listed with SHA-1; removed only by `certs renew --remove-orphans` after confirmation (never by CN)
+
 ## autostart / daemon
 
-- [ ] `stagepass autostart status` shows label `io.github.arobertherz.stagepass`
+- [ ] `stagepass autostart status` shows **installed / loaded / running** and label `io.github.arobertherz.stagepass`
 - [ ] `stagepass autostart on` writes `~/Library/LaunchAgents/io.github.arobertherz.stagepass.plist` with absolute node + CLI paths and an `EnvironmentVariables` `PATH` that includes Homebrew `bin`/`sbin` from `brew --prefix` (Cellar symlink for `caddy` is OK)
 - [ ] With a sparse launchd-like PATH, `daemon` still finds `caddy` via the plist PATH
 - [ ] Plist has `RunAtLoad` and `KeepAlive` / `SuccessfulExit` false
@@ -80,7 +93,7 @@ stagepass start
 - [ ] Daemon shows a macOS notification on cert trust failure / PHP-FPM failure / permanent bind failure (notification must not block or crash the daemon)
 - [ ] `stagepass autostart off` boots out the agent and removes the plist
 - [ ] If port 443 cannot be bound, daemon logs a clear message and exits `0` (no KeepAlive restart-loop; not a silent success)
-- [ ] Cold-start daemon logs cert root/trust only (no TLS handshake attempts before `caddy run`)
+- [ ] Cold-start daemon does not attempt TLS handshakes before `caddy run` (certs hook is log-only; never prompts or repairs)
 
 ## Regression (must stay unchanged)
 
