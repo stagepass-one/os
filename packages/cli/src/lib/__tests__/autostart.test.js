@@ -6,6 +6,7 @@ import {
   buildLaunchctlBootoutArgs,
   buildLaunchctlPrintArgs,
   buildLaunchctlKickstartArgs,
+  isLaunchAgentRunning,
   renderLaunchAgentPlist,
   resolveAutostartPaths,
   enableAutostart,
@@ -52,6 +53,14 @@ describe('autostart helpers', () => {
       '-k',
       `gui/501/${LAUNCH_AGENT_LABEL}`,
     ]);
+  });
+
+  it('detects a running LaunchAgent from launchctl print output', () => {
+    expect(isLaunchAgentRunning('state = running\npid = 1\n')).toBe(true);
+    expect(isLaunchAgentRunning('\tstate = running\n')).toBe(true);
+    expect(isLaunchAgentRunning('state = waiting')).toBe(false);
+    expect(isLaunchAgentRunning('')).toBe(false);
+    expect(isLaunchAgentRunning()).toBe(false);
   });
 
   it('renders an idempotent LaunchAgent plist snapshot', () => {

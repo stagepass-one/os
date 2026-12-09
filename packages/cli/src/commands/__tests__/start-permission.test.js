@@ -18,6 +18,12 @@ const okCerts = {
   orphans: [],
 };
 
+/** Instant 443 wait for autostart tests (no real network). */
+const instant443 = {
+  probePort443: async () => true,
+  sleep: async () => {},
+};
+
 /** @param {unknown[][]} calls */
 function assertNoSudo(calls) {
   const sudo = calls.filter((c) => c[0] === 'sudo');
@@ -251,6 +257,7 @@ describe('start privilege / port safety', () => {
         plistPath: path.join(td, 'agent.plist'),
       }),
       uid: 501,
+      ...instant443,
     });
     expect(calls.some((c) => c[0] === 'sudo' && c[1] === '-v')).toBe(false);
   });
@@ -287,6 +294,7 @@ describe('start LaunchAgent kickstart wiring', () => {
         plistPath: '/tmp/io.github.arobertherz.stagepass.plist',
       }),
       uid: 501,
+      ...instant443,
     });
 
     const joined = calls.map((c) => c.join(' '));
@@ -373,6 +381,7 @@ describe('start privilege model [F-04]', () => {
         findPort443Conflict: async () => null,
         getAutostartStatus: async () => autostart,
         uid: 501,
+        ...instant443,
       });
       assertNoSudo(calls);
       expect(calls.some((c) => c[0] === 'sudo' && c[1] === '-v')).toBe(false);

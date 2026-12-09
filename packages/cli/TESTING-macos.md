@@ -52,7 +52,10 @@ stagepass start
 - [ ] Own-user listeners are signalled without sudo first; `sudo kill` only after unprivileged failure (EPERM / other uid)
 - [ ] nginx conflicts try `valet stop` (then `brew services stop nginx`) before any sudo
 - [ ] `start` never calls standby `sudo -v`
-- [ ] With autostart enabled, `start` uses `launchctl kickstart` and prints that fact
+- [ ] With autostart enabled and 443 already listening, `start` reloads Caddy (no `kickstart -k`), does not drop port 443, and prints that Stagepass is already active
+- [ ] With autostart enabled but the agent down or 443 not listening, `start` uses `launchctl kickstart -k` and waits until 443 accepts connections before printing success
+- [ ] If 443 never comes up within ~10s, `start` warns, suggests `stagepass doctor`, and exits 1
+- [ ] With autostart off, `start` still uses direct `caddy start` (no 443 wait)
 - [ ] With autostart enabled, `stop` uses `launchctl bootout` and says services return at next login; `autostart off` removes permanently
 
 ## Permissions (do not conflate)
@@ -70,7 +73,7 @@ stagepass start
 - [ ] Plist has `RunAtLoad` and `KeepAlive` / `SuccessfulExit` false
 - [ ] Logs appear under `~/.stagepass/logs/`
 - [ ] `stagepass start` does **not** prompt for sudo when port 443 is free / only caddy listens; with a foreign listener it asks before SIGTERM and again before SIGKILL
-- [ ] With autostart on: bootstrap if needed, kickstart via `start`; `stop` bootouts (until next login) then stops Caddy/PHP; `autostart off` / `on` retained
+- [ ] With autostart on: bootstrap if needed; `start` reloads when already healthy or `kickstart -k` then waits for 443; `stop` bootouts (until next login) then stops Caddy/PHP; `autostart off` / `on` retained
 - [ ] After moving Node/CLI or leaving a Desktop test path, `autostart off` then `on` with the stable CLI (upgrade alone does not migrate ProgramArguments)
 - [ ] After logout/login (or `launchctl bootstrap`), daemon starts Caddy via `caddy run`
 - [ ] Daemon ensures PHP-FPM without sudo

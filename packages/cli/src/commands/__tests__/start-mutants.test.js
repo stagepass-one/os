@@ -34,6 +34,12 @@ const loadedAgent = {
   plistPath: '/tmp/agent.plist',
 };
 
+/** Instant 443 wait for autostart tests (no real network). */
+const instant443 = {
+  probePort443: async () => true,
+  sleep: async () => {},
+};
+
 function quietExec() {
   return async () => ({ stdout: '', stderr: '', code: 0 });
 }
@@ -218,6 +224,7 @@ describe('start.js surviving mutants', () => {
         findPort443Conflict: async () => null,
         getAutostartStatus: async () => loadedAgent,
         uid: 501,
+        ...instant443,
       });
       expect(confirm).not.toHaveBeenCalled();
       expect(promptConfirm).not.toHaveBeenCalled();
@@ -261,6 +268,7 @@ describe('start.js surviving mutants', () => {
         findPort443Conflict: async () => null,
         getAutostartStatus: async () => loadedAgent,
         uid: 501,
+        ...instant443,
       });
       expect(confirm).toHaveBeenNthCalledWith(
         1,
@@ -291,6 +299,7 @@ describe('start.js surviving mutants', () => {
         findPort443Conflict: async () => null,
         getAutostartStatus: async () => loadedAgent,
         uid: 501,
+        ...instant443,
       });
       expect(certsTrust).toHaveBeenCalledTimes(1);
       expect(certsTrust).toHaveBeenCalledWith({ yes: true, exec });
@@ -312,6 +321,7 @@ describe('start.js surviving mutants', () => {
         findPort443Conflict: async () => null,
         getAutostartStatus: async () => loadedAgent,
         uid: 501,
+        ...instant443,
       });
       expect(code).toBe(0);
       const line = visibleLogs(logSpy)
