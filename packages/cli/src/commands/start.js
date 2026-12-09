@@ -23,8 +23,10 @@ import {
   getAutostartStatus,
   buildLaunchctlKickstartArgs,
   buildLaunchctlBootstrapArgs,
+  isLaunchAgentRunning,
   LAUNCH_AGENT_LABEL,
 } from '../lib/autostart.js';
+import { waitForLoopback443, probeLoopback443 } from '../lib/port443.js';
 import { ensurePhpFpm } from '../lib/php-fpm.js';
 import { buildOfficialHeadSnippets, printWebflowHeadSnippets } from '../lib/snippets.js';
 import { declaredModules, readStagepassJson } from '../lib/project-sync.js';
@@ -231,6 +233,50 @@ export function summarizeCertFindings(report) {
   return issues;
 }
 
+const PORT_443_NOT_READY =
+  'Caddy is not listening on 127.0.0.1:443 yet. Run `stagepass doctor` for details.';
+
+/**
+ * After an autostart boot/reload, wait until 443 accepts connections.
+ * @param {object} options
+ * @param {ReturnType<typeof createSpinner>} spinner
+ * @param {string} logFile
+ * @param {string} successMessage
+ * @param {string} [verboseSuccessMessage]
+ * @returns {Promise<0|1>}
+ */
+async function finishAutostartStart(
+  options,
+  spinner,
+  logFile,
+  successMessage,
+  verboseSuccessMessage
+) {
+  const ready = await waitForLoopback443({
+    probePort443: options.probePort443,
+    sleep: options.sleep,
+    now: options.now,
+    port443WaitIntervalMs: options.port443WaitIntervalMs,
+    port443WaitTimeoutMs: options.port443WaitTimeoutMs,
+    connect: options.connect,
+  });
+  if (!ready.ok) {
+    if (!options.verbose) spinner.fail(PORT_443_NOT_READY);
+    else console.log(chalk.yellow(`⚠️  ${PORT_443_NOT_READY}`));
+    return 1;
+  }
+  if (!options.verbose) {
+    spinner.succeed(chalk.green(successMessage));
+    console.log(chalk.dim(`   Logs: ${logFile}`));
+  } else {
+    console.log(
+      chalk.green(verboseSuccessMessage || `✔ ${successMessage}`)
+    );
+  }
+  await printStartHeadSnippets(options.cwd || process.cwd());
+  return 0;
+}
+
 /**
  * Honest one-line cert summary when nothing failed hard enough to offer repair.
  * Never says "ok" for a root or a site check that did not run or was not ok.
@@ -428,21 +474,37 @@ export async function start(options = {}) {
           return 1;
         }
       }
+      const agentRunning =
+        Boolean(status.loaded) && isLaunchAgentRunning(status.printOutput);
+      const probe =
+        options.probePort443 ||
+        (() => probeLoopback443({ connect: options.connect }));
+      const portOpen = agentRunning ? await probe() : false;
+
+      if (agentRunning && portOpen) {
+        try {
+          await exec('caddy', ['reload', '--config', caddyFile], {
+            stdio: stdioMode === 'inherit' ? 'inherit' : 'ignore',
+          });
+        } catch (error) {
+          if (!options.verbose) spinner.fail('Caddy reload failed.');
+          console.log(
+            chalk.red(error instanceof Error ? error.message : String(error))
+          );
+          return 1;
+        }
+        return finishAutostartStart(
+          options,
+          spinner,
+          logFile,
+          'Stagepass is already active (Caddy config reloaded).',
+          '✔ Stagepass is already active (Caddy config reloaded).'
+        );
+      }
+
       let kickstarted = false;
       try {
         await exec('launchctl', buildLaunchctlKickstartArgs(uid));
-        if (!options.verbose) {
-          spinner.succeed(
-            chalk.green(
-              `Stagepass is active (launchctl kickstart ${LAUNCH_AGENT_LABEL}).`
-            )
-          );
-          console.log(chalk.dim(`   Logs: ${logFile}`));
-        } else {
-          console.log(
-            chalk.green(`✔ kickstart gui/${uid}/${LAUNCH_AGENT_LABEL}`)
-          );
-        }
         kickstarted = true;
       } catch (error) {
         if (!options.verbose) spinner.fail('launchctl kickstart failed.');
@@ -453,8 +515,13 @@ export async function start(options = {}) {
         if (!options.verbose) spinner.start('Booting background services...');
       }
       if (kickstarted) {
-        await printStartHeadSnippets(options.cwd || process.cwd());
-        return 0;
+        return finishAutostartStart(
+          options,
+          spinner,
+          logFile,
+          `Stagepass is active (launchctl kickstart ${LAUNCH_AGENT_LABEL}).`,
+          `✔ kickstart gui/${uid}/${LAUNCH_AGENT_LABEL}`
+        );
       }
     }
 

@@ -106,6 +106,15 @@ export function buildLaunchctlKickstartArgs(uid, label = LAUNCH_AGENT_LABEL) {
 }
 
 /**
+ * True when `launchctl print` output shows the job is running.
+ * @param {string} [printOutput]
+ * @returns {boolean}
+ */
+export function isLaunchAgentRunning(printOutput) {
+  return /^\s*state\s*=\s*running\b/m.test(String(printOutput || ''));
+}
+
+/**
  * Render a LaunchAgent plist that runs `stagepass daemon` at login.
  *
  * Port 443: existing `stagepass start` runs `caddy start` as the user (sudo is

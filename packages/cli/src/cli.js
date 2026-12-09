@@ -214,7 +214,7 @@ export function createProgram(deps = {}) {
   program
     .command('start')
     .description(
-      'Start background services (Caddy & PHP). Runs certs check; uses launchctl kickstart when autostart is enabled.'
+      'Start background services (Caddy & PHP). Runs certs check; with autostart, reloads Caddy if already healthy or kickstarts the LaunchAgent, then waits for port 443.'
     )
     .option('-v, --verbose', 'Show detailed Caddy server logs')
     .action(async (options) => {

@@ -11,6 +11,19 @@ import {
 } from '../start.js';
 import { LAUNCH_AGENT_LABEL } from '../../lib/autostart.js';
 
+/** Instant 443 wait for autostart tests (no real network). */
+const instant443 = {
+  probePort443: async () => true,
+  sleep: async () => {},
+};
+
+const okCerts = {
+  root: { status: 'ok', reason: 'ok' },
+  trust: { trusted: true },
+  handshakes: [],
+  orphans: [],
+};
+
 describe('start helpers', () => {
   it('summarizes cert findings including orphans', () => {
     const findings = summarizeCertFindings({
@@ -270,6 +283,7 @@ describe('start autostart / certs integration', () => {
         plistPath: '/tmp/agent.plist',
       }),
       uid: 501,
+      ...instant443,
     });
     expect(code).toBe(0);
     expect(
@@ -508,6 +522,7 @@ describe('start autostart / certs integration', () => {
         plistPath: '/tmp/agent.plist',
       }),
       uid: 501,
+      ...instant443,
     });
     expect(code).toBe(0);
     expect(confirmFn).not.toHaveBeenCalled();
@@ -536,6 +551,7 @@ describe('start autostart / certs integration', () => {
         plistPath: '/tmp/agent.plist',
       }),
       uid: 501,
+      ...instant443,
     });
     expect(code).toBe(0);
     const joined = logSpy.mock.calls.map((c) => c.join(' ')).join('\n');
@@ -564,12 +580,159 @@ describe('start autostart / certs integration', () => {
         plistPath: '/tmp/agent.plist',
       }),
       uid: 501,
+      ...instant443,
     });
     expect(code).toBe(0);
     expect(confirmFn).toHaveBeenCalled();
     expect(certsRenewFn).toHaveBeenCalled();
     const joined = logSpy.mock.calls.map((c) => c.join(' ')).join('\n');
     expect(joined).not.toMatch(/Certificates: ok/);
+  });
+});
+
+describe('start autostart 443 gap (#159)', () => {
+  let logSpy;
+
+  beforeEach(() => {
+    logSpy = vi.spyOn(console, 'log').mockImplementation(() => {});
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  /**
+   * @param {object} overrides
+   */
+  function startAutostart(overrides) {
+    return start({
+      verbose: true,
+      interactive: false,
+      skipHandshake: true,
+      exec: async () => ({ stdout: '', stderr: '', code: 0 }),
+      runCertsCheck: async () => okCerts,
+      findPort443Conflict: async () => null,
+      uid: 501,
+      sleep: async () => {},
+      ...overrides,
+    });
+  }
+
+  it('healthy agent path uses no -k and reloads', async () => {
+    const calls = [];
+    const code = await startAutostart({
+      exec: async (file, args) => {
+        calls.push({ file, args });
+        return { stdout: '', stderr: '', code: 0 };
+      },
+      getAutostartStatus: async () => ({
+        loaded: true,
+        plistExists: true,
+        plistPath: '/tmp/agent.plist',
+        printOutput: 'state = running\npid = 1\n',
+      }),
+      probePort443: async () => true,
+    });
+    expect(code).toBe(0);
+    expect(
+      calls.some(
+        (c) =>
+          c.file === 'launchctl' &&
+          Array.isArray(c.args) &&
+          c.args.includes('-k')
+      )
+    ).toBe(false);
+    expect(
+      calls.some(
+        (c) =>
+          c.file === 'launchctl' &&
+          Array.isArray(c.args) &&
+          c.args[0] === 'kickstart'
+      )
+    ).toBe(false);
+    expect(
+      calls.some(
+        (c) =>
+          c.file === 'caddy' &&
+          c.args[0] === 'reload' &&
+          c.args.includes('--config')
+      )
+    ).toBe(true);
+    const joined = logSpy.mock.calls.map((c) => c.join(' ')).join('\n');
+    expect(joined).toMatch(/already active/);
+    expect(joined).toMatch(/reloaded/i);
+  });
+
+  it('unhealthy path uses kickstart -k', async () => {
+    const calls = [];
+    let probes = 0;
+    const code = await startAutostart({
+      exec: async (file, args) => {
+        calls.push({ file, args });
+        return { stdout: '', stderr: '', code: 0 };
+      },
+      getAutostartStatus: async () => ({
+        loaded: true,
+        plistExists: true,
+        plistPath: '/tmp/agent.plist',
+        printOutput: 'state = running\n',
+      }),
+      probePort443: async () => {
+        probes += 1;
+        return probes > 1;
+      },
+    });
+    expect(code).toBe(0);
+    expect(
+      calls.some(
+        (c) =>
+          c.file === 'launchctl' &&
+          c.args[0] === 'kickstart' &&
+          c.args[1] === '-k' &&
+          c.args[2] === `gui/501/${LAUNCH_AGENT_LABEL}`
+      )
+    ).toBe(true);
+    expect(
+      calls.some((c) => c.file === 'caddy' && c.args[0] === 'reload')
+    ).toBe(false);
+  });
+
+  it('waits until 443 accepts after N polls before success', async () => {
+    let polls = 0;
+    const code = await startAutostart({
+      getAutostartStatus: async () => ({
+        loaded: true,
+        plistExists: true,
+        plistPath: '/tmp/agent.plist',
+      }),
+      probePort443: async () => {
+        polls += 1;
+        return polls >= 3;
+      },
+    });
+    expect(code).toBe(0);
+    expect(polls).toBe(3);
+    const joined = logSpy.mock.calls.map((c) => c.join(' ')).join('\n');
+    expect(joined).toMatch(/kickstart/);
+    expect(joined).toContain('Webflow Custom Code (Head):');
+  });
+
+  it('wait timeout returns 1 with a doctor warning', async () => {
+    const code = await startAutostart({
+      getAutostartStatus: async () => ({
+        loaded: true,
+        plistExists: true,
+        plistPath: '/tmp/agent.plist',
+      }),
+      probePort443: async () => false,
+      port443WaitTimeoutMs: 0,
+      port443WaitIntervalMs: 250,
+    });
+    expect(code).toBe(1);
+    const joined = logSpy.mock.calls.map((c) => c.join(' ')).join('\n');
+    expect(joined).toMatch(/not listening on 127\.0\.0\.1:443/);
+    expect(joined).toMatch(/stagepass doctor/);
+    expect(joined).not.toContain('Webflow Custom Code (Head):');
   });
 });
 
