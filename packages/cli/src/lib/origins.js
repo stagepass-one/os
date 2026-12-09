@@ -11,6 +11,8 @@
 
 const UNSAFE_ORIGIN_RE = /[\s#"'{}$\\;()[\],<>|/]/;
 const HOSTNAME_LABEL_RE = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/;
+/** RFC 1035 presentation-form hostname length (no trailing root dot). */
+const HOSTNAME_MAX_LENGTH = 253;
 /** Whitespace (incl. Unicode) or C0/DEL controls; reject on the raw CLI string before trim/URL parse. */
 const HOST_WHITESPACE_OR_CONTROL_RE = /[\s\x00-\x1f\x7f]/;
 export const HOST_WHITESPACE_ERROR =
@@ -154,6 +156,10 @@ export function validateOriginEntry(input) {
   const labels = raw.split('.');
   if (!labels.every((l) => HOSTNAME_LABEL_RE.test(l))) {
     return { ok: false, error: 'Origin hostname labels are not DNS-safe.' };
+  }
+
+  if (raw.length > HOSTNAME_MAX_LENGTH) {
+    return { ok: false, error: 'Origin hostname is longer than 253 characters.' };
   }
 
   const value = wildcard ? `*.${raw}` : raw;

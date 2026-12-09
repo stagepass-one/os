@@ -13,6 +13,7 @@ Packages are versioned independently: `@stagepass/cli`, `@stagepass/loader`, `@s
 
 ### `@stagepass/cli`
 
+- Origins: hostnames longer than 253 characters are rejected (RFC 1035; #176).
 - npm tarball no longer includes `TESTING-macos.md` (maintainer checklist stays in git). `package.json` `files` also excludes `__tests__`, `*.test.js`, and `*.map`. No runtime change (#140).
 - Origins: `@` in a pasted URL's path, query or fragment is no longer treated as credentials; only `@` in the authority is rejected (#175).
 
