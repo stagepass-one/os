@@ -1,4 +1,4 @@
-(() => {
+var Stagepass = (() => {
   // src/domain.ts
   function isValidDomain(d2) {
     if (typeof d2 !== "string" || !d2) return false;
