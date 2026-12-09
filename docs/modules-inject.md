@@ -69,7 +69,7 @@ await sp.inject({
 | `allowedHosts` | Optional host allowlist; other hosts are skipped with a warning. |
 | `position` | `'head'` \| `'body-start'` \| `'body-end'` (default) \| `{ target: cssSelector, action: 'before' \| 'after' }`. |
 
-Deduplication: skips when `id` already exists or a matching `script[src]` / `link[href]` is present. Failed items log in non-production and do not abort the rest of a batch.
+Deduplication: skips when `id` already exists or a matching `script[src]` / `link[href]` is present. Failed items (missing `src`, script or stylesheet load failure, batch errors) go through `sp.error` when a swap session is active (`sp.env() === 'local'`). Without a session or without `sp.error`, they fall back to `console.error` with a `[Stagepass]` prefix when `sp.env()` is not `production`. Production stays silent. Failures do not abort the rest of a batch.
 
 ## Types
 

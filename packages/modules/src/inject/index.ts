@@ -72,6 +72,20 @@
     'nonce',
   ]);
 
+  /**
+   * Public loader env (`sp.env()`), or null when the helper is missing.
+   * `local` means an active `.sp` swap session (sp.error is live).
+   * Do not read `sp.vars` (#164); `vars.env` also treats localhost as local.
+   */
+  function loaderEnv(sp: any): 'local' | 'staging' | 'production' | null {
+    if (!sp || typeof sp.env !== 'function') return null;
+    try {
+      const env = sp.env();
+      if (env === 'local' || env === 'staging' || env === 'production') return env;
+    } catch (_) {}
+    return null;
+  }
+
   // Logging: prefer loader helpers (no-op without an active session)
   function log(message: string) {
     try {
@@ -95,11 +109,27 @@
     } catch (_) {}
   }
 
+  /**
+   * Inject errors: live `sp.error` only during an active `.sp` session.
+   * `typeof sp.error === 'function'` is not enough — the loader still installs
+   * a no-op without a session. Non-production without a live helper falls back
+   * to `console.error` with the 2.2.2 `[Stagepass]` prefix. Production is silent.
+   */
   function error(...args: unknown[]) {
     try {
       const sp = getStagepassObject();
-      if (sp && typeof sp.error === 'function') {
+      const env = loaderEnv(sp);
+      if (sp && typeof sp.error === 'function' && env === 'local') {
         sp.error(...args);
+        return;
+      }
+      if (env === 'production') return;
+    } catch (_) {}
+    try {
+      if (typeof args[0] === 'string') {
+        console.error(`[Stagepass] ${args[0]}`, ...args.slice(1));
+      } else {
+        console.error('[Stagepass]', ...args);
       }
     } catch (_) {}
   }
