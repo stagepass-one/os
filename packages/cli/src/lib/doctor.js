@@ -183,6 +183,7 @@ export async function runDoctor(opts = {}) {
   const exec = opts.exec || defaultExec;
   const pathExists = opts.pathExists || ((p) => fs.pathExists(p));
   const readFile = opts.readFile || ((p, enc) => fs.readFile(p, enc));
+  const load = opts.loadProjects || loadProjects;
   const checks = /** @type {DoctorCheck[]} */ ([]);
   const hints = /** @type {string[]} */ ([]);
 
@@ -363,7 +364,7 @@ export async function runDoctor(opts = {}) {
   // Linked projects whose folders no longer exist
   const projectsPath = opts.projectsPath || getProjectsPath();
   try {
-    const doc = await loadProjects(projectsPath);
+    const doc = await load(projectsPath);
     const domains = Object.keys(doc.projects || {});
     const missing = [];
     for (const domain of domains) {
@@ -400,7 +401,7 @@ export async function runDoctor(opts = {}) {
   }
 
   // Certificates (check only)
-  const projectsDoc = await loadProjects(projectsPath);
+  const projectsDoc = await load(projectsPath);
   const linkedDomains = Object.keys(projectsDoc.projects || {});
   const certReport = await runCertsCheck({
     exec,

@@ -12,6 +12,10 @@ import {
   RECOMMENDED_CDN_SNIPPETS,
   findUnpinnedCdnSnippets,
 } from '../cdn-snippets.js';
+import {
+  formatSecurityFindCertificate,
+  makeSelfSignedCertificate,
+} from './helpers/make-test-cert.js';
 
 describe('doctor helpers', () => {
   it('parses lsof listen lines', () => {
@@ -497,5 +501,215 @@ describe('[2.6.0 doctor-text] CDN hint copy', () => {
     } finally {
       await fs.rm(dir, { recursive: true, force: true });
     }
+  });
+});
+
+const ISOLATED = {
+  resolverPath: '/tmp/sp-doc-resolver',
+  caddyfilePath: '/tmp/sp-doc-Caddyfile',
+  projectsPath: '/tmp/sp-doc-projects.json',
+  rootCaPath: '/tmp/sp-doc-root.crt',
+  plistPath: '/tmp/sp-doc-agent.plist',
+};
+
+function whichExec(present, extra = {}) {
+  return async (file, args = []) => {
+    extra.calls?.push({ file, args });
+    if (file === 'sudo') throw new Error('doctor must never call sudo');
+    if (file === '/usr/bin/env' && args[0] === 'which') {
+      const name = args[1];
+      if (present.includes(name)) {
+        return { stdout: `/usr/local/bin/${name}\n`, stderr: '', code: 0 };
+      }
+      throw Object.assign(new Error('not found'), { code: 1 });
+    }
+    if (file === 'brew' && args[0] === '--prefix') {
+      return { stdout: '/usr/local\n', stderr: '', code: 0 };
+    }
+    if (file === 'caddy' && args[0] === 'version') {
+      return { stdout: 'v2.10.2 h1:ok\n', stderr: '', code: 0 };
+    }
+    if (String(file).endsWith('/php') && args[0] === '-v') {
+      return { stdout: 'PHP 8.3.1 (cli)\n', stderr: '', code: 0 };
+    }
+    if (file === 'lsof') {
+      if (extra.lsofError) throw extra.lsofError;
+      return {
+        stdout: extra.lsofStdout ?? '',
+        stderr: '',
+        code: 0,
+      };
+    }
+    if (file === 'security') {
+      return { stdout: extra.securityStdout ?? '', stderr: '', code: 0 };
+    }
+    if (file === 'launchctl') {
+      if (extra.launchctlError) throw extra.launchctlError;
+      return {
+        stdout: extra.launchctlStdout ?? '',
+        stderr: '',
+        code: 0,
+      };
+    }
+    return { stdout: '', stderr: '', code: 0 };
+  };
+}
+
+async function isolatedDoctor(overrides = {}) {
+  const files = overrides.files || new Map();
+  const exists = overrides.exists || new Set();
+  return runDoctor({
+    platform: 'darwin',
+    skipHandshake: true,
+    projectChecks: false,
+    projectCdnScan: false,
+    ...ISOLATED,
+    pathExists: async (p) => exists.has(p) || files.has(p),
+    readFile: async (p) => {
+      if (!files.has(p)) throw new Error(`missing ${p}`);
+      return files.get(p);
+    },
+    loadProjects: async (p) => {
+      if (!files.has(p)) return { version: 1, projects: {} };
+      return JSON.parse(files.get(p));
+    },
+    exec: whichExec(['brew', 'caddy', 'php', 'php-fpm', 'dnsmasq']),
+    ...overrides,
+  });
+}
+
+describe('doctor checks (injectable exec, no keychain)', () => {
+  it('fails when Homebrew, Caddy, or dnsmasq are missing', async () => {
+    const result = await isolatedDoctor({
+      exec: whichExec([]),
+    });
+    expect(byId(result, 'homebrew')?.status).toBe('fail');
+    expect(byId(result, 'caddy')?.status).toBe('fail');
+    expect(byId(result, 'dnsmasq')?.status).toBe('fail');
+    expect(result.exitCode).toBe(1);
+  });
+
+  it('fails when /etc/resolver/sp is missing', async () => {
+    const result = await isolatedDoctor();
+    expect(byId(result, 'resolver')?.status).toBe('fail');
+    expect(byId(result, 'resolver')?.message).toMatch(/missing/);
+  });
+
+  it('fails when resolver exists but does not point at 127.0.0.1', async () => {
+    const files = new Map([[ISOLATED.resolverPath, 'nameserver 8.8.8.8\n']]);
+    const result = await isolatedDoctor({ files });
+    expect(byId(result, 'resolver')?.status).toBe('fail');
+    expect(byId(result, 'resolver')?.message).toMatch(/does not point/);
+  });
+
+  it('warns when nothing listens on 443 or a non-caddy process owns it', async () => {
+    const empty = await isolatedDoctor({
+      exec: whichExec(['brew', 'caddy', 'php', 'php-fpm', 'dnsmasq'], {
+        lsofError: Object.assign(new Error('no match'), { code: 1 }),
+      }),
+    });
+    expect(byId(empty, 'port443')?.status).toBe('warn');
+    expect(byId(empty, 'port443')?.message).toMatch(/Nothing listening/);
+
+    const foreign = await isolatedDoctor({
+      exec: whichExec(['brew', 'caddy', 'php', 'php-fpm', 'dnsmasq'], {
+        lsofStdout:
+          'COMMAND PID USER FD TYPE DEVICE SIZE/OFF NODE NAME\nnginx 9 me 8u IPv6 0x1 0t0 TCP *:443 (LISTEN)\n',
+      }),
+    });
+    expect(byId(foreign, 'port443')?.status).toBe('warn');
+    expect(byId(foreign, 'port443')?.message).toMatch(/no caddy/);
+  });
+
+  it('warns when lsof is permission-denied (never sudo)', async () => {
+    const calls = [];
+    const err = Object.assign(new Error('Permission denied'), { code: 'EPERM' });
+    const result = await isolatedDoctor({
+      exec: whichExec(['brew', 'caddy', 'php', 'php-fpm', 'dnsmasq'], {
+        calls,
+        lsofError: err,
+      }),
+    });
+    expect(byId(result, 'port443')?.status).toBe('warn');
+    expect(byId(result, 'port443')?.message).toMatch(/permission denied/i);
+    expect(calls.some((c) => c.file === 'sudo')).toBe(false);
+  });
+
+  it('warns when LaunchAgent is not installed', async () => {
+    const result = await isolatedDoctor({
+      exec: whichExec(['brew', 'caddy', 'php', 'php-fpm', 'dnsmasq'], {
+        launchctlError: Object.assign(new Error('not loaded'), { code: 1 }),
+      }),
+    });
+    expect(byId(result, 'autostart')?.status).toBe('warn');
+    expect(byId(result, 'autostart')?.message).toMatch(/not installed/);
+  });
+
+  it('warns when no projects are linked and fails when a folder is missing', async () => {
+    const none = await isolatedDoctor({
+      files: new Map([
+        [ISOLATED.projectsPath, JSON.stringify({ version: 1, projects: {} })],
+      ]),
+    });
+    expect(byId(none, 'projects')?.status).toBe('warn');
+
+    const missing = await isolatedDoctor({
+      files: new Map([
+        [
+          ISOLATED.projectsPath,
+          JSON.stringify({
+            version: 1,
+            projects: { 'gone.sp': { root: '/tmp/does-not-exist', origins: [] } },
+          }),
+        ],
+      ]),
+    });
+    expect(byId(missing, 'projects')?.status).toBe('fail');
+    expect(missing.exitCode).toBe(1);
+  });
+
+  it('always prints the Chrome Local Network Access hint', async () => {
+    const result = await isolatedDoctor();
+    expect(result.hints.some((h) => /Local Network Access/i.test(h))).toBe(
+      true
+    );
+  });
+
+  it('exits 0 when the only issues are warnings (LaunchAgent absent)', async () => {
+    const root = makeSelfSignedCertificate({ cn: 'Caddy Local Authority' });
+    const now = new Date(
+      new Date(root.cert.validFrom).getTime() + 24 * 60 * 60 * 1000
+    );
+    const files = new Map([
+      [ISOLATED.resolverPath, 'nameserver 127.0.0.1\n'],
+      [ISOLATED.caddyfilePath, DOCTOR_CADDY],
+      [
+        ISOLATED.projectsPath,
+        JSON.stringify({
+          version: 1,
+          projects: { 'demo.sp': { root: '/tmp/demo-site', origins: [] } },
+        }),
+      ],
+      [ISOLATED.rootCaPath, root.pem],
+    ]);
+    const result = await isolatedDoctor({
+      files,
+      now,
+      skipHandshake: true,
+      exec: whichExec(['brew', 'caddy', 'php', 'php-fpm', 'dnsmasq'], {
+        lsofStdout:
+          'COMMAND PID USER FD TYPE DEVICE SIZE/OFF NODE NAME\ncaddy 9 me 8u IPv6 0x1 0t0 TCP *:443 (LISTEN)\n',
+        securityStdout: formatSecurityFindCertificate([root]),
+        launchctlError: Object.assign(new Error('not loaded'), { code: 1 }),
+      }),
+      pathExists: async (p) => {
+        if (p === '/tmp/demo-site') return true;
+        if (p === ISOLATED.plistPath) return false;
+        return files.has(p);
+      },
+    });
+    expect(byId(result, 'autostart')?.status).toBe('warn');
+    expect(result.summary.fail).toBe(0);
+    expect(result.exitCode).toBe(0);
   });
 });
