@@ -28,6 +28,16 @@ var Stagepass = (() => {
       return null;
     }
   }
+  function createSession(domain, hours = DEFAULT_SESSION_HOURS, now2 = Date.now()) {
+    const safeHours = Number.isFinite(hours) && hours > 0 ? hours : DEFAULT_SESSION_HOURS;
+    return {
+      domain,
+      expires: now2 + safeHours * 36e5
+    };
+  }
+  function serializeSession(record) {
+    return JSON.stringify(record);
+  }
   function parseSessionHours(value) {
     const n = +value;
     return Number.isFinite(n) && n > 0 ? n : DEFAULT_SESSION_HOURS;
@@ -430,8 +440,9 @@ var Stagepass = (() => {
     const c = typeof v == "string" ? v === "debug" ? "debug" : cleanDomain(v) : "";
     if (c && isValidDomain(c)) {
       try {
-        localStorage.setItem(K, JSON.stringify({ domain: c, expires: Date.now() + sessionHours * 36e5 }));
+        localStorage.setItem(K, serializeSession(createSession(c, sessionHours)));
       } catch (_) {
+        return "";
       }
       return c;
     }

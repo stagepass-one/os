@@ -160,6 +160,7 @@ export interface StagepassAPI {
   /**
    * Start a session (same values as `?stagepass=`, including `debug`). Reloads on success.
    * Non-strings and invalid domains warn, return `false`, and change nothing.
+   * If `localStorage.setItem` throws, returns `false` and does not reload.
    */
   connect: (domain: string) => boolean;
   /**

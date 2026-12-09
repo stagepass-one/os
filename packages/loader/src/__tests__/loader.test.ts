@@ -44,6 +44,20 @@ describe('Loader - Session Management', () => {
   });
 });
 
+describe('Loader - session write path', () => {
+  it('index.ts stores sessions only via createSession/serializeSession', async () => {
+    const fs = await import('fs');
+    const path = await import('path');
+    const { fileURLToPath } = await import('url');
+    const src = fs.readFileSync(
+      path.join(path.dirname(fileURLToPath(import.meta.url)), '../index.ts'),
+      'utf-8'
+    );
+    expect(src).toMatch(/serializeSession\(createSession\(/);
+    expect(src).not.toMatch(/JSON\.stringify\(\{\s*domain:/);
+  });
+});
+
 describe('Loader - removed deprecated globals', () => {
   it('source no longer assigns splog/spwarn/sperror', async () => {
     const fs = await import('fs');

@@ -1,5 +1,5 @@
 import { cleanDomain, isValidDomain } from './domain.js';
-import { SESSION_KEY, parseSession, parseSessionHours } from './session.js';
+import { SESSION_KEY, createSession, parseSession, parseSessionHours, serializeSession } from './session.js';
 import { appendQueryParam, buildLocalAssetUrl } from './url.js';
 import { lnaHintMessage, queryLoopbackPermission } from './lna.js';
 import { applyScriptLoadOrder, isNoCacheEnabled, NOCACHE_ATTR } from './script-attrs.js';
@@ -193,8 +193,10 @@ const put = (v: unknown) => {
   const c = typeof v == 'string' ? (v === 'debug' ? 'debug' : cleanDomain(v)) : '';
   if (c && isValidDomain(c)) {
     try {
-      localStorage.setItem(K, JSON.stringify({ domain: c, expires: Date.now() + sessionHours * 36e5 }));
-    } catch (_) {}
+      localStorage.setItem(K, serializeSession(createSession(c, sessionHours)));
+    } catch (_) {
+      return '';
+    }
     return c;
   }
   (typeof v != 'string' || c) &&

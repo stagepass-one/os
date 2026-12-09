@@ -23,9 +23,11 @@ import { fileURLToPath } from 'url';
  * +13 still fits 5974. Raw and gzip ceilings are the new measured sizes.
  * 2.5.2 short-CDN flagBase: 15175 / 6730 / 5999. Ceilings are the measured sizes.
  * flag.min.js / flag-card.min.js / live.min.js are unchanged.
+ * Single session write path (createSession/serializeSession): 14972 / 6718 / 6004.
+ * Raw and gzip still fit 2.5.2; brotli ceiling is the new measured size.
  */
 const BUDGET = {
-  'loader.min.js': { min: 15175, gzip: 6730, br: 5999 },
+  'loader.min.js': { min: 15175, gzip: 6730, br: 6004 },
   // Dev-only chunks, fetched only while a Stagepass session is active
   'flag.min.js': { min: 7468, gzip: 3280, br: 2866 },
   // Fetched by the flag on the first expand
