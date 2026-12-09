@@ -1,6 +1,6 @@
 # macOS manual checklist (CLI operations)
 
-Use this after installing a local build of `@stagepass/cli` on macOS with Homebrew.
+Use this after installing a local build of `@stagepass/cli` on macOS with Homebrew. This file lives in git only; it is not part of the npm tarball.
 
 ## Prerequisites
 

@@ -380,6 +380,14 @@ try {
   for (const rel of walk(join(CLI_DIR, 'templates'))) {
     assert(packed.has(`templates/${rel}`), `templates/${rel} missing from npm tarball`);
   }
+  for (const path of packed) {
+    assert(!path.includes('__tests__'), `tarball must not include tests: ${path}`);
+    assert(!path.includes('/fixtures/'), `tarball must not include fixtures: ${path}`);
+    assert(!path.endsWith('.map'), `tarball must not include source maps: ${path}`);
+    assert(!path.endsWith('.test.js'), `tarball must not include *.test.js: ${path}`);
+  }
+  assert(!packed.has('TESTING-macos.md'), 'TESTING-macos.md is a git checklist, not runtime');
+  assert(!packed.has('vitest.config.js'), 'vitest.config.js must not ship');
   assert(packed.has('templates/project/htaccess'), 'htaccess template missing from npm tarball');
   const packedHtDir = join(work, 'packed-htaccess');
   mkdirSync(packedHtDir);
