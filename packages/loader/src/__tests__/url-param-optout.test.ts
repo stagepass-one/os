@@ -333,6 +333,70 @@ describe('URL param opt-out and console sessions (#33)', () => {
     expect(reload).toHaveBeenCalledTimes(1);
   });
 
+  describe('single session write path (#220 F-2 / F-8)', () => {
+    const frozenNow = 1_700_000_000_000;
+
+    function freezeNow() {
+      vi.spyOn(Date, 'now').mockReturnValue(frozenNow);
+    }
+
+    /** Historical put() payload: JSON.stringify({ domain, expires: Date.now() + hours * 36e5 }). */
+    function previousRaw(domain: string, hours = 12) {
+      return JSON.stringify({ domain, expires: frozenNow + hours * 36e5 });
+    }
+
+    function expectStored(domain: string, hours = 12) {
+      const raw = localStorage.getItem(SESSION_KEY);
+      expect(raw).toBe(previousRaw(domain, hours));
+      expect(raw).toBe(serializeSession(createSession(domain, hours, frozenNow)));
+    }
+
+    it('?stagepass=foo.sp stores a record byte-identical to the previous format', async () => {
+      freezeNow();
+      setLocation({
+        search: '?stagepass=foo.sp',
+        href: 'https://www.example.com/?stagepass=foo.sp',
+      });
+      await boot();
+      expectStored('foo.sp');
+    });
+
+    it.each([
+      ['foo.sp', 'foo.sp'],
+      ['debug', 'debug'],
+      ['https://app.sp/', 'app.sp'],
+    ] as const)('connect(%j) stores a record byte-identical to the previous format', async (input, domain) => {
+      freezeNow();
+      setLocation();
+      await boot();
+      expect(sp().connect(input)).toBe(true);
+      expectStored(domain);
+    });
+
+    it('connect with data-stagepass-session-hours=2 stores a byte-identical 2h expiry', async () => {
+      freezeNow();
+      setLocation();
+      await bootAs(loaderTag({ 'data-stagepass-session-hours': '2' }));
+      expect(sp().connect('foo.sp')).toBe(true);
+      expectStored('foo.sp', 2);
+    });
+
+    it('connect returns false and does not reload when setItem throws', async () => {
+      const { reload } = setLocation();
+      await boot();
+      vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+        throw new Error('The quota has been exceeded.');
+      });
+      let result: boolean | undefined;
+      expect(() => {
+        result = sp().connect('foo.sp');
+      }).not.toThrow();
+      expect(result).toBe(false);
+      expect(reload).not.toHaveBeenCalled();
+      expect(localStorage.getItem(SESSION_KEY)).toBeNull();
+    });
+  });
+
   it('exposes connect/disconnect without session side effects until called', async () => {
     const { reload } = setLocation();
     await boot();
