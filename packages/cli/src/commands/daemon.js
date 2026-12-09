@@ -3,8 +3,6 @@ import { createRequire } from 'node:module';
 import chalk from 'chalk';
 import { defaultExec } from '../lib/exec.js';
 import { getCaddyfilePath, getDaemonStatePath, getLogsDir, getProjectsPath } from '../lib/paths.js';
-import { runCertsCheck } from '../lib/certs.js';
-import { loadProjects } from '../lib/projects.js';
 import { ensurePhpFpm } from '../lib/php-fpm.js';
 import { notifyMac } from '../lib/notify.js';
 
@@ -39,14 +37,34 @@ async function safeNotify(opts) {
 }
 
 /**
+ * SLICE A HOOK — Non-interactive certs check (log only).
+ *
+ * Called after PHP-FPM and before `caddy run`. Must never prompt, repair,
+ * sudo, kill, or attempt TLS handshakes (Caddy is not up yet). Failures must
+ * not abort the daemon.
+ *
+ * Slice A implements the check. This default is a no-op so autostart/daemon
+ * can land independently. Inject `runNonInteractiveCertsCheck` in tests.
+ *
+ * @param {object} ctx
+ * @param {import('../lib/exec.js').ExecFn} ctx.exec
+ * @param {(msg: string) => void} ctx.log
+ * @returns {Promise<void>}
+ */
+export async function runNonInteractiveCertsCheck(ctx) {
+  ctx.log?.('certs: non-interactive check hook unset; continuing');
+}
+
+/**
  * Non-interactive foreground daemon for LaunchAgent use.
- * Never uses sudo. Ensures PHP-FPM, runs certs check (log only, no TLS handshake),
- * then `caddy run`. Problems are reported via macOS notifications (best effort).
+ * Never uses sudo. Ensures PHP-FPM, then `caddy run`. Problems are reported
+ * via macOS notifications (best effort). Never kills processes on port 443.
  *
  * @param {object} [options]
  * @param {import('../lib/exec.js').ExecFn} [options.exec]
  * @param {(file: string, args: string[], opts?: object) => Promise<unknown>} [options.runForeground]
  * @param {(msg: string) => void} [options.log]
+ * @param {(ctx: object) => Promise<void>} [options.runNonInteractiveCertsCheck]
  * @returns {Promise<number>}
  */
 export async function daemon(options = {}) {
@@ -115,45 +133,23 @@ export async function daemon(options = {}) {
     });
   }
 
-  // Non-interactive cert check (log only; never prompts; never repairs).
-  // Skip TLS handshakes: Caddy is not running yet during cold start.
+  // ---------------------------------------------------------------------------
+  // SLICE A HOOK: non-interactive certs check (log only).
+  // Never prompts, never repairs, never sudo, never TLS handshake on cold start.
+  // Slice A fills `runNonInteractiveCertsCheck`. Do not add cert logic here.
+  // ---------------------------------------------------------------------------
   try {
-    const projectsPath = options.projectsPath || getProjectsPath();
-    const doc = await loadProjects(projectsPath);
-    const domains = Object.keys(doc.projects || {});
-    const report = await runCertsCheck({
+    const hook =
+      options.runNonInteractiveCertsCheck || runNonInteractiveCertsCheck;
+    await hook({
       exec,
-      domains,
-      skipHandshake: true,
-      handshakeTimeoutMs: 2000,
+      log,
+      notify: options.notify,
+      notifyProblem: (body) =>
+        safeNotify({ exec, notify: options.notify, body }),
+      projectsPath: options.projectsPath || getProjectsPath(),
+      pathExists,
     });
-    log(`certs root: ${report.root.status} ${report.root.reason}`);
-    log(
-      `certs trust: ${report.trust?.trusted ? 'trusted' : 'NOT trusted'}${
-        report.trust?.error ? ` (${report.trust.error})` : ''
-      }`
-    );
-    if (report.orphans?.length) {
-      log(
-        `certs orphans: ${report.orphans.length} (report only; SHA-1 ${report.orphans
-          .map((o) => o.sha1 || '?')
-          .join(', ')})`
-      );
-    }
-    if (report.trust && !report.trust.trusted) {
-      await safeNotify({
-        exec,
-        notify: options.notify,
-        body: 'Caddy local CA is not trusted. Run: stagepass certs trust',
-      });
-    }
-    if (report.root.status === 'fail') {
-      await safeNotify({
-        exec,
-        notify: options.notify,
-        body: `Certificate root problem: ${report.root.reason}`,
-      });
-    }
   } catch (error) {
     log(
       `certs check failed (continuing): ${
