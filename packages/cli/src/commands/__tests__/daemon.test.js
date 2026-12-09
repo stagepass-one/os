@@ -33,6 +33,7 @@ describe('daemon', () => {
 
   it('exits 0 on bind failure without KeepAlive loop', async () => {
     const logs = [];
+    const certCalls = [];
     const code = await daemon({
       caddyfilePath: '/tmp/Caddyfile',
       projectsPath: '/tmp/projects.json',
@@ -41,6 +42,16 @@ describe('daemon', () => {
       log: (msg) => logs.push(msg),
       notify: async () => {},
       ensurePhpFpm: async () => ({ ok: true, action: 'start' }),
+      loadProjects: async () => ({ projects: { 'demo.sp': {} } }),
+      runCertsCheck: async (opts) => {
+        certCalls.push(opts);
+        return {
+          root: { status: 'ok', reason: 'ok' },
+          trust: { trusted: true },
+          orphans: [],
+          handshakes: [],
+        };
+      },
       exec: async () => ({ stdout: '', stderr: '', code: 0 }),
       runForeground: async () => {
         throw Object.assign(new Error('listen tcp :443: bind: address already in use'), {
@@ -50,13 +61,95 @@ describe('daemon', () => {
     });
 
     expect(code).toBe(0);
+    expect(certCalls).toHaveLength(1);
+    expect(certCalls[0].skipHandshake).toBe(true);
     expect(logs.some((l) => /bind|EADDRINUSE|Port 443/i.test(l))).toBe(true);
     expect(logs.some((l) => /certs tls /i.test(l))).toBe(false);
   });
 
-  it('calls the slice-A certs hook before caddy run and continues if the hook throws', async () => {
+  it('runs non-interactive certs check on start (no TLS, no sudo, no prompt)', async () => {
+    const logs = [];
+    const notifications = [];
+    const certCalls = [];
+    const execCalls = [];
+    const code = await daemon({
+      caddyfilePath: '/tmp/Caddyfile',
+      projectsPath: '/tmp/projects.json',
+      logsDir: '/tmp/stagepass-logs-test',
+      pathExists: async (p) => p === '/tmp/Caddyfile',
+      log: (msg) => logs.push(msg),
+      recordState: false,
+      ensurePhpFpm: async () => ({ ok: true, action: 'start' }),
+      loadProjects: async () => ({ projects: { 'demo.sp': {} } }),
+      exec: async (file, args) => {
+        execCalls.push({ file, args: args || [] });
+        return { stdout: '', stderr: '', code: 0 };
+      },
+      runCertsCheck: async (opts) => {
+        certCalls.push(opts);
+        return {
+          root: { status: 'fail', reason: 'missing root' },
+          trust: { trusted: false, error: 'no fingerprint' },
+          orphans: [{ sha1: 'AA' }],
+          handshakes: [],
+        };
+      },
+      notify: async ({ body }) => {
+        notifications.push(body);
+      },
+      runForeground: async () => ({ stdout: '', stderr: '', code: 0 }),
+    });
+    expect(code).toBe(0);
+    expect(certCalls).toHaveLength(1);
+    expect(certCalls[0].skipHandshake).toBe(true);
+    expect(certCalls[0].domains).toEqual(['demo.sp']);
+    expect(certCalls[0].confirm).toBeUndefined();
+    expect(logs.some((l) => /certs root: fail missing root/.test(l))).toBe(true);
+    expect(logs.some((l) => /certs trust: NOT trusted/.test(l))).toBe(true);
+    expect(logs.some((l) => /certs orphans: 1/.test(l))).toBe(true);
+    expect(notifications.some((n) => /not trusted/i.test(n))).toBe(true);
+    expect(notifications.some((n) => /root problem/i.test(n))).toBe(true);
+    expect(execCalls.every((c) => c.file !== 'sudo')).toBe(true);
+  });
+
+  it('runNonInteractiveCertsCheck calls existing certs check without prompts or sudo', async () => {
+    const execCalls = [];
+    const exec = async (file, args) => {
+      execCalls.push({ file, args: args || [] });
+      return { stdout: '', stderr: '', code: 0 };
+    };
+    const checkOpts = [];
+    const logs = [];
+    const notifications = [];
+    await runNonInteractiveCertsCheck({
+      exec,
+      log: (msg) => logs.push(msg),
+      notifyProblem: async (body) => {
+        notifications.push(body);
+      },
+      loadProjects: async () => ({ projects: {} }),
+      runCertsCheck: async (opts) => {
+        checkOpts.push(opts);
+        return {
+          root: { status: 'ok', reason: 'ok' },
+          trust: { trusted: true },
+          orphans: [],
+        };
+      },
+    });
+    expect(checkOpts).toHaveLength(1);
+    expect(checkOpts[0].exec).toBe(exec);
+    expect(checkOpts[0].skipHandshake).toBe(true);
+    expect(checkOpts[0].confirm).toBeUndefined();
+    expect(checkOpts[0].yes).toBeUndefined();
+    expect(logs.some((l) => /certs root: ok/.test(l))).toBe(true);
+    expect(logs.some((l) => /certs trust: trusted/.test(l))).toBe(true);
+    expect(notifications).toEqual([]);
+    expect(execCalls.every((c) => c.file !== 'sudo')).toBe(true);
+  });
+
+  it('continues to caddy run if certs check throws', async () => {
     const order = [];
-    const hookCtx = [];
     const code = await daemon({
       caddyfilePath: '/tmp/Caddyfile',
       projectsPath: '/tmp/projects.json',
@@ -70,9 +163,8 @@ describe('daemon', () => {
         return { ok: true, action: 'start' };
       },
       exec: async () => ({ stdout: '', stderr: '', code: 0 }),
-      runNonInteractiveCertsCheck: async (ctx) => {
+      runNonInteractiveCertsCheck: async () => {
         order.push('certs');
-        hookCtx.push(ctx);
         throw new Error('certs exploded');
       },
       runForeground: async () => {
@@ -82,15 +174,6 @@ describe('daemon', () => {
     });
     expect(code).toBe(0);
     expect(order).toEqual(['php', 'certs', 'caddy']);
-    expect(typeof hookCtx[0].exec).toBe('function');
-    expect(typeof hookCtx[0].log).toBe('function');
-    expect(typeof hookCtx[0].notifyProblem).toBe('function');
-  });
-
-  it('default certs hook is a no-op skip (slice A owns cert logic)', async () => {
-    const logs = [];
-    await runNonInteractiveCertsCheck({ log: (msg) => logs.push(msg) });
-    expect(logs.some((l) => /hook unset/i.test(l))).toBe(true);
   });
 
   it('never sudo, kill, or signals port-443 processes', async () => {
@@ -103,6 +186,7 @@ describe('daemon', () => {
       log: () => {},
       notify: async () => {},
       recordState: false,
+      loadProjects: async () => ({ projects: {} }),
       exec: async (file, args) => {
         calls.push({ file, args: args || [] });
         return { stdout: '', stderr: '', code: 0 };

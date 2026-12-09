@@ -93,7 +93,7 @@ Maintainer Mac run for Package 2. Autostart/daemon is this slice; certs/doctor i
 - [ ] Daemon shows a macOS notification on cert trust failure / PHP-FPM failure / permanent bind failure (notification must not block or crash the daemon)
 - [ ] `stagepass autostart off` boots out the agent and removes the plist
 - [ ] If port 443 cannot be bound, daemon logs a clear message and exits `0` (no KeepAlive restart-loop; not a silent success)
-- [ ] Cold-start daemon does not attempt TLS handshakes before `caddy run` (certs hook is log-only; never prompts or repairs)
+- [ ] Cold-start daemon logs cert root/trust only (no TLS handshake attempts before `caddy run`; never prompts or repairs)
 
 ## Regression (must stay unchanged)
 

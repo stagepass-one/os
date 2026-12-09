@@ -311,7 +311,7 @@ export function createProgram(deps = {}) {
   program
     .command('daemon')
     .description(
-      'Foreground daemon for LaunchAgent (ensures PHP-FPM, caddy run; never sudo; macOS notifications on problems)'
+      'Foreground daemon for LaunchAgent (ensures PHP-FPM, certs log-only, caddy run; never sudo; macOS notifications on problems)'
     )
     .action(async () => {
       const code = await daemon();

@@ -3,6 +3,8 @@ import { createRequire } from 'node:module';
 import chalk from 'chalk';
 import { defaultExec } from '../lib/exec.js';
 import { getCaddyfilePath, getDaemonStatePath, getLogsDir, getProjectsPath } from '../lib/paths.js';
+import { runCertsCheck } from '../lib/certs.js';
+import { loadProjects } from '../lib/projects.js';
 import { ensurePhpFpm } from '../lib/php-fpm.js';
 import { notifyMac } from '../lib/notify.js';
 
@@ -37,14 +39,11 @@ async function safeNotify(opts) {
 }
 
 /**
- * SLICE A HOOK — Non-interactive certs check (log only).
+ * Non-interactive certs check for the daemon (log + notify only).
  *
- * Called after PHP-FPM and before `caddy run`. Must never prompt, repair,
- * sudo, kill, or attempt TLS handshakes (Caddy is not up yet). Failures must
+ * Calls existing `runCertsCheck` before `caddy run`. Never prompts, repairs,
+ * sudoes, or attempts TLS handshakes (Caddy is not up yet). Failures must
  * not abort the daemon.
- *
- * Slice A implements the check. This default is a no-op so autostart/daemon
- * can land independently. Inject `runNonInteractiveCertsCheck` in tests.
  *
  * @param {object} ctx
  * @param {import('../lib/exec.js').ExecFn} ctx.exec
@@ -52,19 +51,65 @@ async function safeNotify(opts) {
  * @returns {Promise<void>}
  */
 export async function runNonInteractiveCertsCheck(ctx) {
-  ctx.log?.('certs: non-interactive check hook unset; continuing');
+  const log = ctx.log || (() => {});
+  const exec = ctx.exec;
+  const load = ctx.loadProjects || loadProjects;
+  const check = ctx.runCertsCheck || runCertsCheck;
+  const notifyProblem =
+    ctx.notifyProblem ||
+    ((body) =>
+      safeNotify({
+        exec,
+        notify: ctx.notify,
+        body,
+      }));
+
+  const projectsPath = ctx.projectsPath || getProjectsPath();
+  const doc = await load(projectsPath);
+  const domains = Object.keys(doc.projects || {});
+  const report = await check({
+    exec,
+    domains,
+    skipHandshake: true,
+    handshakeTimeoutMs: 2000,
+    pathExists: ctx.pathExists,
+  });
+
+  log(`certs root: ${report.root?.status} ${report.root?.reason || ''}`.trim());
+  log(
+    `certs trust: ${report.trust?.trusted ? 'trusted' : 'NOT trusted'}${
+      report.trust?.error ? ` (${report.trust.error})` : ''
+    }`
+  );
+  if (report.orphans?.length) {
+    log(
+      `certs orphans: ${report.orphans.length} (report only; SHA-1 ${report.orphans
+        .map((o) => o.sha1 || '?')
+        .join(', ')})`
+    );
+  }
+  if (report.trust && !report.trust.trusted) {
+    await notifyProblem(
+      'Caddy local CA is not trusted. Run: stagepass certs trust'
+    );
+  }
+  if (report.root?.status === 'fail') {
+    await notifyProblem(`Certificate root problem: ${report.root.reason}`);
+  }
 }
 
 /**
  * Non-interactive foreground daemon for LaunchAgent use.
- * Never uses sudo. Ensures PHP-FPM, then `caddy run`. Problems are reported
- * via macOS notifications (best effort). Never kills processes on port 443.
+ * Never uses sudo. Ensures PHP-FPM, runs certs check (log only, no TLS handshake),
+ * then `caddy run`. Problems are reported via macOS notifications (best effort).
+ * Never kills processes on port 443.
  *
  * @param {object} [options]
  * @param {import('../lib/exec.js').ExecFn} [options.exec]
  * @param {(file: string, args: string[], opts?: object) => Promise<unknown>} [options.runForeground]
  * @param {(msg: string) => void} [options.log]
  * @param {(ctx: object) => Promise<void>} [options.runNonInteractiveCertsCheck]
+ * @param {typeof runCertsCheck} [options.runCertsCheck]
  * @returns {Promise<number>}
  */
 export async function daemon(options = {}) {
@@ -133,11 +178,8 @@ export async function daemon(options = {}) {
     });
   }
 
-  // ---------------------------------------------------------------------------
-  // SLICE A HOOK: non-interactive certs check (log only).
-  // Never prompts, never repairs, never sudo, never TLS handshake on cold start.
-  // Slice A fills `runNonInteractiveCertsCheck`. Do not add cert logic here.
-  // ---------------------------------------------------------------------------
+  // Non-interactive cert check (log only; never prompts; never repairs; never sudo).
+  // Skip TLS handshakes: Caddy is not running yet during cold start.
   try {
     const hook =
       options.runNonInteractiveCertsCheck || runNonInteractiveCertsCheck;
@@ -149,6 +191,8 @@ export async function daemon(options = {}) {
         safeNotify({ exec, notify: options.notify, body }),
       projectsPath: options.projectsPath || getProjectsPath(),
       pathExists,
+      runCertsCheck: options.runCertsCheck,
+      loadProjects: options.loadProjects,
     });
   } catch (error) {
     log(
