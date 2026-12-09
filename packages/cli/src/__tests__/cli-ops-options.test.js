@@ -72,10 +72,22 @@ describe('createProgram cli-ops commands', () => {
     expect(captured.options.removeOrphans).toBe(true);
   });
 
-  it('registers autostart status', () => {
-    const captured = parseArgv(['autostart', 'status']);
-    expect(captured.cmd).toBe('autostart');
-    expect(captured.action).toBe('status');
+  it('registers autostart on|off|status', () => {
+    expect(parseArgv(['autostart', 'status'])).toMatchObject({
+      cmd: 'autostart',
+      action: 'status',
+    });
+    expect(parseArgv(['autostart', 'on'])).toMatchObject({
+      cmd: 'autostart',
+      action: 'on',
+    });
+    expect(parseArgv(['autostart', 'off'])).toMatchObject({
+      cmd: 'autostart',
+      action: 'off',
+    });
+    const json = parseArgv(['autostart', 'status', '--json']);
+    expect(json.action).toBe('status');
+    expect(json.options.json).toBe(true);
   });
 
   it('registers daemon', () => {

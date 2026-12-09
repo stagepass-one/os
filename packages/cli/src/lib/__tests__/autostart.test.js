@@ -11,6 +11,7 @@ import {
   resolveAutostartPaths,
   enableAutostart,
   disableAutostart,
+  getAutostartStatus,
   LAUNCH_AGENT_LABEL,
 } from '../autostart.js';
 
@@ -318,6 +319,55 @@ describe('autostart helpers', () => {
     expect(result.nodePath).toBe(node);
     expect(result.cliPath).toBe(cli);
     expect(looked.filter((p) => p !== node && p !== cli)).toEqual([]);
+  });
+
+  it('getAutostartStatus reports installed/loaded/running from plist + launchctl print', async () => {
+    const calls = [];
+    const status = await getAutostartStatus({
+      uid: 501,
+      plistPath: '/tmp/io.github.arobertherz.stagepass.plist',
+      pathExists: async () => true,
+      exec: async (file, args) => {
+        calls.push({ file, args });
+        return { stdout: '\tstate = running\npid = 42\n', stderr: '', code: 0 };
+      },
+    });
+    expect(calls).toEqual([
+      { file: 'launchctl', args: buildLaunchctlPrintArgs(501) },
+    ]);
+    expect(status.installed).toBe(true);
+    expect(status.plistExists).toBe(true);
+    expect(status.loaded).toBe(true);
+    expect(status.running).toBe(true);
+    expect(status.label).toBe(LAUNCH_AGENT_LABEL);
+  });
+
+  it('getAutostartStatus is loaded but not running when print state is waiting', async () => {
+    const status = await getAutostartStatus({
+      uid: 501,
+      plistPath: '/tmp/agent.plist',
+      pathExists: async () => true,
+      exec: async () => ({ stdout: 'state = waiting\n', stderr: '', code: 0 }),
+    });
+    expect(status.installed).toBe(true);
+    expect(status.loaded).toBe(true);
+    expect(status.running).toBe(false);
+  });
+
+  it('getAutostartStatus is not loaded/running when launchctl print fails', async () => {
+    const status = await getAutostartStatus({
+      uid: 501,
+      plistPath: '/tmp/missing.plist',
+      pathExists: async () => false,
+      exec: async () => {
+        throw new Error('Could not find service');
+      },
+    });
+    expect(status.installed).toBe(false);
+    expect(status.plistExists).toBe(false);
+    expect(status.loaded).toBe(false);
+    expect(status.running).toBe(false);
+    expect(status.printError).toMatch(/Could not find service/);
   });
 
   it('disableAutostart boots out and removes plist without shell strings', async () => {

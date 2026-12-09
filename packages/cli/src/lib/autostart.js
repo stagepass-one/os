@@ -560,11 +560,15 @@ export async function getAutostartStatus(opts = {}) {
     loaded = false;
   }
 
+  const running = loaded && isLaunchAgentRunning(printOutput);
+
   return {
     label: LAUNCH_AGENT_LABEL,
     plistPath,
     plistExists,
+    installed: plistExists,
     loaded,
+    running,
     printOutput,
     printError,
     logsDir: getLogsDir(),

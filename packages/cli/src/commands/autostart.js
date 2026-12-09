@@ -11,19 +11,33 @@ import {
  * @param {object} [options]
  * @param {boolean} [options.verbose]
  * @param {boolean} [options.json]
+ * @param {import('../lib/exec.js').ExecFn} [options.exec]
  * @returns {Promise<number>}
  */
 export async function autostart(action, options = {}) {
+  const exec = options.exec;
+  const uid = options.uid;
+  const plistPath = options.plistPath;
+
   if (action === 'status') {
-    const status = await getAutostartStatus();
+    const status = await (options.getAutostartStatus || getAutostartStatus)({
+      exec,
+      uid,
+      plistPath,
+      pathExists: options.pathExists,
+    });
+    const installed = status.installed ?? status.plistExists;
+    const running = Boolean(status.running);
     if (options.json) {
       console.log(
         JSON.stringify(
           {
             label: status.label,
             plistPath: status.plistPath,
+            installed,
             plistExists: status.plistExists,
             loaded: status.loaded,
+            running,
             logsDir: status.logsDir,
           },
           null,
@@ -32,11 +46,12 @@ export async function autostart(action, options = {}) {
       );
     } else {
       console.log(chalk.bold('\nStagepass autostart status\n'));
-      console.log(`Label:  ${status.label}`);
-      console.log(`Plist:  ${status.plistPath}`);
-      console.log(`Exists: ${status.plistExists ? 'yes' : 'no'}`);
-      console.log(`Loaded: ${status.loaded ? 'yes' : 'no'}`);
-      console.log(`Logs:   ${status.logsDir}`);
+      console.log(`Label:     ${status.label}`);
+      console.log(`Plist:     ${status.plistPath}`);
+      console.log(`Installed: ${installed ? 'yes' : 'no'}`);
+      console.log(`Loaded:    ${status.loaded ? 'yes' : 'no'}`);
+      console.log(`Running:   ${running ? 'yes' : 'no'}`);
+      console.log(`Logs:      ${status.logsDir}`);
       if (!status.loaded && status.printError && options.verbose) {
         console.log(chalk.dim(`launchctl: ${status.printError}`));
       }
@@ -56,7 +71,14 @@ export async function autostart(action, options = {}) {
 
   if (action === 'on') {
     console.log(chalk.bold('\nEnabling Stagepass autostart...'));
-    const result = await enableAutostart();
+    const result = await (options.enableAutostart || enableAutostart)({
+      exec,
+      uid,
+      plistPath,
+      pathExists: options.pathExists,
+      paths: options.paths,
+      runtime: options.runtime,
+    });
     if (!result.ok) {
       console.log(chalk.red(`Failed: ${result.error}`));
       return 1;
@@ -75,7 +97,13 @@ export async function autostart(action, options = {}) {
 
   if (action === 'off') {
     console.log(chalk.bold('\nDisabling Stagepass autostart...'));
-    const result = await disableAutostart();
+    const result = await (options.disableAutostart || disableAutostart)({
+      exec,
+      uid,
+      plistPath,
+      pathExists: options.pathExists,
+      remove: options.remove,
+    });
     console.log(chalk.green(`LaunchAgent removed: ${result.plistPath}`));
     return 0;
   }
