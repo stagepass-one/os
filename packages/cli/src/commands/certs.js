@@ -65,8 +65,9 @@ export async function certsCheck(options = {}) {
   assertReadOnlyCertOps();
 
   const exec = options.exec || defaultExec;
-  const projectsPath = getProjectsPath();
-  const doc = await loadProjects(projectsPath);
+  const load = options.loadProjects || loadProjects;
+  const projectsPath = options.projectsPath || getProjectsPath();
+  const doc = await load(projectsPath);
   const domains = Object.keys(doc.projects || {});
   const brewPrefix =
     options.brewPrefix !== undefined
@@ -78,6 +79,17 @@ export async function certsCheck(options = {}) {
     domains: options.skipHandshake ? [] : domains,
     skipHandshake: options.skipHandshake === true,
     brewPrefix,
+    rootPath: options.rootPath,
+    keychainPath: options.keychainPath,
+    searchName: options.searchName,
+    pathExists: options.pathExists,
+    readFile: options.readFile,
+    connect: options.connect,
+    now: options.now,
+    handshakeHost: options.handshakeHost,
+    handshakePort: options.handshakePort,
+    handshakeTimeoutMs: options.handshakeTimeoutMs,
+    caddyServing443: options.caddyServing443,
   });
 
   let exitCode = 0;

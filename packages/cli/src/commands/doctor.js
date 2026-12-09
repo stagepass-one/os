@@ -5,15 +5,18 @@ import { runDoctor } from '../lib/doctor.js';
  * @param {object} [options]
  * @param {boolean} [options.json]
  * @param {boolean} [options.verbose]
+ * @param {typeof runDoctor} [options.runDoctor]
  * @returns {Promise<number>} exit code
  */
 export async function doctor(options = {}) {
-  const result = await runDoctor({
-    skipHandshake: options.skipHandshake === true,
-    skipSite: options.skipSite === true,
+  const { json, verbose, runDoctor: run = runDoctor, ...rest } = options;
+  const result = await run({
+    ...rest,
+    skipHandshake: rest.skipHandshake === true,
+    skipSite: rest.skipSite === true,
   });
 
-  if (options.json) {
+  if (json) {
     const payload = {
       ok: result.exitCode === 0,
       summary: result.summary,
@@ -36,7 +39,7 @@ export async function doctor(options = {}) {
             ? chalk.red('fail')
             : chalk.cyan(item.status);
     console.log(`[${tag}] ${item.message}`);
-    if (item.detail && (options.verbose || item.status !== 'ok')) {
+    if (item.detail && (verbose || item.status !== 'ok')) {
       console.log(chalk.dim(`       ${item.detail}`));
     }
   }
