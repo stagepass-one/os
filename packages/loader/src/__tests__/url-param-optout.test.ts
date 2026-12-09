@@ -395,6 +395,40 @@ describe('URL param opt-out and console sessions (#33)', () => {
       expect(reload).not.toHaveBeenCalled();
       expect(localStorage.getItem(SESSION_KEY)).toBeNull();
     });
+
+    it.each([
+      ['QuotaExceededError', 'The quota has been exceeded.'],
+      ['SecurityError', 'The operation is insecure.'],
+    ] as const)(
+      '?stagepass=foo.sp does not start a session when setItem throws %s',
+      async (name, message) => {
+        const { reload } = setLocation({
+          search: '?stagepass=foo.sp',
+          href: 'https://www.example.com/?stagepass=foo.sp',
+        });
+        document.body.innerHTML =
+          '<script data-stagepass data-stagepass-path="js/app.js" data-src="https://cdn.example.com/bundle.min.js"></script>';
+        vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+          const err = new Error(message);
+          err.name = name;
+          throw err;
+        });
+        await expect(boot()).resolves.toBeUndefined();
+        await new Promise((r) => setTimeout(r, 0));
+        expect(localStorage.getItem(SESSION_KEY)).toBeNull();
+        expect(sp().vars.domain).toBe('www.example.com');
+        expect(sp().vars.isLocal).toBe(false);
+        expect(sp().env()).toBe('production');
+        expect(sp().is('local')).toBe(false);
+        expect(sp().resolveLocalUrl('js/app.js')).toBe('');
+        const el = document.querySelector('script[src*="cdn.example.com/bundle.min.js"]') as HTMLScriptElement;
+        expect(el).toBeTruthy();
+        expect(el.src).not.toContain('js/app.js');
+        expect(document.querySelector('script[src*=".sp/"]')).toBeNull();
+        expect(reload).not.toHaveBeenCalled();
+        expect(joined(logs)).not.toMatch(/connected to|debug mode/);
+      }
+    );
   });
 
   it('exposes connect/disconnect without session side effects until called', async () => {
