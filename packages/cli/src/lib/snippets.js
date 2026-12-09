@@ -208,11 +208,10 @@ function footerFor(assets) {
  * Build recommended Webflow Custom Code snippets.
  * Default host is the Stagepass CDN with the major alias `@2` and no
  * `data-stagepass-version`. Pass `cdn: 'jsdelivr'` for the jsDelivr major pin.
- * Pass `exact: true` (with `version`) for a documented Stagepass CDN exact pin.
+ * Exact Stagepass CDN pins are documented for hand-edited embeds only.
  *
  * @param {object} options
- * @param {string} [options.version] Exact semver for jsDelivr `data-stagepass-version` or Stagepass exact pins
- * @param {boolean} [options.exact] Stagepass CDN exact pin (full path + data-stagepass-version)
+ * @param {string} [options.version] Exact semver for jsDelivr `data-stagepass-version` and documented exact-pin notes
  * @param {boolean} [options.modules] Legacy: true = inject + cookies tags
  * @param {string[]} [options.moduleList] Declared modules (wins over `modules`)
  * @param {string} [options.production] Concrete production host for footer asset URLs
@@ -223,10 +222,9 @@ function footerFor(assets) {
  * @returns {{ head: string, footer: string, majorPin: string, exactPin: string, assetExampleUrl: string, assetHint: string, cdn: string }}
  */
 export function buildWebflowSnippets(options = {}) {
-  const exact = options.exact === true;
   // Fail closed on an explicit unresolvable version (empty or invalid).
   // Omitted version falls back to the bundled exact-pin literal (jsDelivr
-  // data-stagepass-version / documented exact pins only).
+  // data-stagepass-version / documented exact-pin notes only).
   const version = sanitizeSnippetVersion(
     options.version == null ? SNIPPET_LOADER_VERSION : options.version
   );
@@ -240,21 +238,16 @@ export function buildWebflowSnippets(options = {}) {
     moduleFiles = ['inject', 'cookies'];
   }
   const cdnHost = normalizeCdnChoice(options.cdn) || 'stagepass';
-  const pins = defaultSnippetPins(cdnHost, {
-    loaderVersion: version,
-    exact: exact && cdnHost === 'stagepass',
-  });
+  const pins = defaultSnippetPins(cdnHost);
   const loaderPin = pins.loaderPin;
   const modulesPin = pins.modulesPin;
   const exactPin = `@${version}`;
   const assets = describeProjectAssets(options);
-  const useVersionAttr = pins.cdn === 'jsdelivr' || (exact && pins.cdn === 'stagepass');
+  const useVersionAttr = pins.cdn === 'jsdelivr';
   const loaderComment =
     pins.cdn === 'jsdelivr'
       ? '<!-- Stagepass loader (jsDelivr major pin @2; optional exact pin shown in data-stagepass-version) -->'
-      : exact
-        ? '<!-- Stagepass loader (Stagepass CDN, exact pin) -->'
-        : '<!-- Stagepass loader (Stagepass CDN, major pin @2) -->';
+      : '<!-- Stagepass loader (Stagepass CDN, major pin @2) -->';
 
   const loaderLines = [
     loaderComment,
@@ -290,7 +283,6 @@ export function buildWebflowSnippets(options = {}) {
  * @param {string} [options.version]
  * @param {string[]} [options.moduleList] Declared modules (`[]` when none)
  * @param {string} [options.cdn]
- * @param {boolean} [options.exact]
  */
 export function buildOfficialHeadSnippets(options = {}) {
   const raw = Array.isArray(options.moduleList) ? options.moduleList : [];
@@ -300,7 +292,6 @@ export function buildOfficialHeadSnippets(options = {}) {
     version: options.version,
     moduleList: expandModules(parsed.modules),
     cdn: options.cdn,
-    exact: options.exact,
   });
 }
 

@@ -8,6 +8,7 @@ import {
   SNIPPET_LOADER_VERSION,
   SNIPPET_MODULES_VERSION,
   STAGEPASS_PACKAGE_CDN,
+  defaultSnippetPins,
   stagepassPackageUrl,
 } from '../cdn-base.js';
 import { defaultTemplatesRoot, planScaffoldFiles } from '../scaffold.js';
@@ -61,6 +62,26 @@ describe('sanitizeSnippetVersion', () => {
   });
 });
 
+describe('defaultSnippetPins', () => {
+  it('always returns the major alias @2', () => {
+    expect(defaultSnippetPins('stagepass')).toEqual({
+      cdn: 'stagepass',
+      loaderPin: '@2',
+      modulesPin: '@2',
+    });
+    expect(defaultSnippetPins('jsdelivr')).toEqual({
+      cdn: 'jsdelivr',
+      loaderPin: '@2',
+      modulesPin: '@2',
+    });
+    expect(defaultSnippetPins()).toEqual({
+      cdn: 'stagepass',
+      loaderPin: '@2',
+      modulesPin: '@2',
+    });
+  });
+});
+
 describe('buildWebflowSnippets', () => {
   it('uses the Stagepass CDN major alias @2 by default (no data-stagepass-version)', () => {
     const withModules = buildWebflowSnippets({ version: '2.0.0', modules: true });
@@ -79,19 +100,13 @@ describe('buildWebflowSnippets', () => {
     expect(withModules.head).toContain(stagepassPackageUrl('loader', '@2', 'loader.min.js'));
   });
 
-  it('keeps documented exact pins available via exact: true', () => {
-    const version = '2.6.0';
-    const snippets = buildWebflowSnippets({ version, modules: false, exact: true });
-    const attr = snippets.head.match(/data-stagepass-version="([^"]*)"/);
-    const url = snippets.head.match(/cdn\.stagepass\.one\/loader@([^/]+)\//);
-    expect(attr?.[1]).toBe(version);
-    expect(url?.[1]).toBe(version);
-    expect(snippets.exactPin).toBe(`@${version}`);
-
+  it('keeps the default Stagepass CDN pin on @2 and rejects invalid versions', () => {
     const fallback = buildWebflowSnippets({ modules: false });
     expect(fallback.head).toContain('cdn.stagepass.one/loader@2');
+    expect(fallback.head).not.toContain('loader@2/loader.min.js');
     expect(fallback.head).not.toContain('data-stagepass-version');
     expect(fallback.majorPin).toBe('@2');
+    expect(fallback.exactPin).toBe(`@${SNIPPET_LOADER_VERSION}`);
 
     expect(() => buildWebflowSnippets({ version: '' })).toThrow(/Invalid version/);
     expect(() => buildWebflowSnippets({ version: '^2.0.0' })).toThrow(/Invalid version/);

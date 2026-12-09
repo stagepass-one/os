@@ -34,26 +34,17 @@ export function normalizeCdnChoice(raw) {
 
 /**
  * Pins used in generated Webflow snippets for a CDN host.
- * Stagepass CDN and jsDelivr both default to the major pin `@2`.
+ * Stagepass CDN and jsDelivr both use the major pin `@2`. Exact pins stay
+ * documented for hand-edited embeds, not as an option on this helper.
  * @param {unknown} [cdn]
- * @param {{ loaderVersion?: string, modulesVersion?: string, exact?: boolean }} [options]
  * @returns {{ cdn: 'stagepass' | 'jsdelivr', loaderPin: string, modulesPin: string }}
  */
-export function defaultSnippetPins(cdn, options = {}) {
+export function defaultSnippetPins(cdn) {
   const host = normalizeCdnChoice(cdn) || 'stagepass';
-  if (host === 'jsdelivr' || options.exact !== true) {
-    return {
-      cdn: host,
-      loaderPin: SNIPPET_MAJOR_PIN,
-      modulesPin: SNIPPET_MAJOR_PIN,
-    };
-  }
-  const loaderVersion = options.loaderVersion || SNIPPET_LOADER_VERSION;
-  const modulesVersion = options.modulesVersion || SNIPPET_MODULES_VERSION;
   return {
     cdn: host,
-    loaderPin: `@${loaderVersion}`,
-    modulesPin: `@${modulesVersion}`,
+    loaderPin: SNIPPET_MAJOR_PIN,
+    modulesPin: SNIPPET_MAJOR_PIN,
   };
 }
 
