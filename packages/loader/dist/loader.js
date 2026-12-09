@@ -578,8 +578,7 @@ var Stagepass = (() => {
         let base = flagBase(opt, false);
         if (opt != null && !base) spWarn("Ignored flag base (http(s) or relative only): " + cut(String(opt), 99));
         const src = loaderScript && loaderScript.src || "";
-        const file = fileOf(src);
-        base = base || flagBase(src, LOADER_RE.test(file) || /\.js$/i.test(file));
+        base = base || flagBase(src, !/^$|^loader@\d/.test(fileOf(src)));
         if (!base) {
           base = `https://cdn.jsdelivr.net/npm/@stagepass/loader@${PKG_VERSION}/dist/`;
           if (debug) spWarn("Loader URL unknown, flag loads from " + base + ". Set data-stagepass-flag-base");

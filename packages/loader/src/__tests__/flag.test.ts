@@ -163,6 +163,12 @@ describe('dev flag v2', { timeout: 30_000 }, () => {
       expect(flagSrc()).toBe('https://cdn.stagepass.one/loader@2/flag.min.js');
     });
 
+    it('Stagepass CDN major /loader@2.x is a directory', async () => {
+      startSession('my-project.sp');
+      await bootAs(tag('https://cdn.stagepass.one/loader@2.x'));
+      expect(flagSrc()).toBe('https://cdn.stagepass.one/loader@2.x/flag.min.js');
+    });
+
     it('Stagepass CDN exact short /loader@2.5.1 (dots in the version) is still a directory', async () => {
       startSession('my-project.sp');
       await bootAs(tag('https://cdn.stagepass.one/loader@2.5.1'));
@@ -173,6 +179,36 @@ describe('dev flag v2', { timeout: 30_000 }, () => {
       startSession('my-project.sp');
       await bootAs(tag('https://cdn.stagepass.one/loader@2.5.1/loader.min.js'));
       expect(flagSrc()).toBe('https://cdn.stagepass.one/loader@2.5.1/flag.min.js');
+    });
+
+    it('self-hosted loader.min.js uses that folder (os#173)', async () => {
+      startSession('my-project.sp');
+      await bootAs(tag('https://www.example.com/js/loader.min.js'));
+      expect(flagSrc()).toBe('https://www.example.com/js/flag.min.js');
+    });
+
+    it('self-hosted extensionless rewrite /assets/stagepass uses the parent folder (os#173)', async () => {
+      startSession('my-project.sp');
+      await bootAs(tag('https://www.example.com/assets/stagepass'));
+      expect(flagSrc()).toBe('https://www.example.com/assets/flag.min.js');
+    });
+
+    it('self-hosted extensionless /loader on another host uses the parent folder (os#173)', async () => {
+      startSession('my-project.sp');
+      await bootAs(tag('https://www.example.com/loader'));
+      expect(flagSrc()).toBe('https://www.example.com/flag.min.js');
+    });
+
+    it('trailing slash on a self-hosted path stays in that folder (os#173)', async () => {
+      startSession('my-project.sp');
+      await bootAs(tag('https://www.example.com/assets/stagepass/'));
+      expect(flagSrc()).toBe('https://www.example.com/assets/stagepass/flag.min.js');
+    });
+
+    it('Stagepass CDN bare /loader is a file redirect, not a folder (os#173)', async () => {
+      startSession('my-project.sp');
+      await bootAs(tag('https://cdn.stagepass.one/loader'));
+      expect(flagSrc()).toBe('https://cdn.stagepass.one/flag.min.js');
     });
 
     it('unpkg @2 file path stays next to the loader', async () => {
