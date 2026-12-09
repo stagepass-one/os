@@ -19,24 +19,12 @@ export function parseSession(
   raw: string | null,
   now: number = Date.now()
 ): SessionRecord | null {
-  if (!raw) return null;
-
-  // Legacy plain string domain
-  if (!raw.startsWith('{')) {
-    return null;
-  }
+  if (!raw || !raw.startsWith('{')) return null;
 
   try {
     const parsed = JSON.parse(raw) as Partial<SessionRecord>;
-    if (
-      typeof parsed.domain !== 'string' ||
-      typeof parsed.expires !== 'number' ||
-      !Number.isFinite(parsed.expires)
-    ) {
-      return null;
-    }
-    if (!isValidDomain(parsed.domain)) return null;
-    if (parsed.expires <= now) return null;
+      if (typeof parsed.domain != 'string' || !Number.isFinite(parsed.expires)) return null;
+    if (!isValidDomain(parsed.domain) || parsed.expires <= now) return null;
     return { domain: parsed.domain, expires: parsed.expires };
   } catch {
     return null;
@@ -59,7 +47,7 @@ export function createSession(
     Number.isFinite(hours) && hours > 0 ? hours : DEFAULT_SESSION_HOURS;
   return {
     domain,
-    expires: now + safeHours * 60 * 60 * 1000,
+    expires: now + safeHours * 36e5,
   };
 }
 
@@ -76,8 +64,6 @@ export function serializeSession(record: SessionRecord): string {
  * @param value - Attribute value
  */
 export function parseSessionHours(value: string | null | undefined): number {
-  if (value == null || value === '') return DEFAULT_SESSION_HOURS;
-  const n = Number(value);
-  if (!Number.isFinite(n) || n <= 0) return DEFAULT_SESSION_HOURS;
-  return n;
+  const n = +value!;
+  return Number.isFinite(n) && n > 0 ? n : DEFAULT_SESSION_HOURS;
 }

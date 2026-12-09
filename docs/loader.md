@@ -87,6 +87,7 @@ Why `@2`:
 | `data-stagepass-alias` | loader | Custom global alias (valid JS identifier; assigned only when free) |
 | `data-stagepass-live-src="true"` | loader | Opt-in zero-cost mode (native `src` / `href` instead of `data-src` / `data-href`) |
 | `data-stagepass-flag-base` | loader | Optional folder for `flag.min.js`, `flag-card.min.js`, and `live.min.js` when the loader is inlined or bundled. Only `http(s)` or relative URLs; anything else is ignored with a warning. Read only during a session. Also: `window.stagepassFlagBase` before the loader runs. |
+| `data-stagepass-disable-url-param="true"` | loader | Opt-in: do not start a session from `?stagepass=`. Only `="true"` disables; any other value keeps today's behaviour. Also: `window.stagepassDisableUrlParam = true` before the loader runs. If either setting disables the parameter, it stays disabled. |
 | `data-stagepass-processed` | asset | Internal flag set after processing (prevents double-processing) |
 
 Selectors:
@@ -107,6 +108,21 @@ URL parameters:
 * `?stagepass=off` / `?stagepass=0` / `?stagepass=false`: deactivate session
 
 Parameters are removed from the URL after processing via `window.history.replaceState()`.
+
+### Disable the URL parameter / console sessions
+
+By default `?stagepass=` can start a session. To turn that off, set `data-stagepass-disable-url-param="true"` on the loader tag, or `window.stagepassDisableUrlParam = true` before the loader runs. Only those exact values disable it; anything else keeps today's behaviour. If either setting disables the parameter, it stays disabled (the JS option cannot re-enable the attribute).
+
+When disabled, `?stagepass=<domain>` and `?stagepass=debug` do not start or change a session and do not log the parameter value. The parameter is still removed from the URL. `?stagepass=off` (`0`, `false`) still ends an existing session.
+
+Start or end a session from the console instead (`sp.connect` / `sp.disconnect` are always available):
+
+```javascript
+sp.connect('my-project.sp')  // also: debug, localhost, localhost:<port>
+sp.disconnect()
+```
+
+Input is validated the same way as the URL parameter. Non-strings and invalid domains log a warning, return `false`, and change nothing. On success the page reloads so swapping matches a URL-parameter session.
 
 ### Dev flag
 

@@ -17,8 +17,8 @@ export function appendQueryParam(url: string, key: string, value: string | numbe
   if (!url || typeof url !== 'string') return url;
   const encoded = encodeURIComponent(value);
   const hashIdx = url.indexOf('#');
-  const hash = hashIdx >= 0 ? url.slice(hashIdx) : '';
-  let base = hashIdx >= 0 ? url.slice(0, hashIdx) : url;
+  const hash = ~hashIdx ? url.slice(hashIdx) : '';
+  let base = ~hashIdx ? url.slice(0, hashIdx) : url;
   if (key === '_cb') {
     // Only the query is rewritten. A leading `?_cb` leaves a leftover `&`,
     // which is promoted back to `?`. No lookbehind: older Safari would fail

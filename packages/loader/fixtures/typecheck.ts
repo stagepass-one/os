@@ -22,6 +22,12 @@ unsub();
 api.use('demo', '2.0.0', (sp) => {
   void sp.vars;
 });
+const connected: boolean = api.connect('app.sp');
+const disconnected: boolean = api.disconnect();
+void connected;
+void disconnected;
+const _disableUrl: boolean | undefined = window.stagepassDisableUrlParam;
+void _disableUrl;
 
 const g: typeof stagepass = stagepass;
 const alias: typeof sp = sp;

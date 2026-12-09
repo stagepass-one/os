@@ -67,6 +67,7 @@ See [MIGRATION.md](../../MIGRATION.md) for breaking changes from 1.x.
 | `data-stagepass-alias` | Optional custom global name (valid JS identifier). Assigned only when that global is free. |
 | `data-stagepass-flag-base` | Folder for `flag.min.js` / `flag-card.min.js` when the loader is inlined or bundled (2.3.1+). `http(s)` or relative only; also `window.stagepassFlagBase`. Read only during a session. |
 | `data-stagepass-live-src="true"` | Opt-in zero-cost mode: tagged assets use native `src` / `href`; the loader rewrites them only while a swap session is active. |
+| `data-stagepass-disable-url-param="true"` | Opt-in: do not start a session from `?stagepass=`. Also `window.stagepassDisableUrlParam = true` before the loader runs. Strictest wins. Use `sp.connect` / `sp.disconnect` instead. |
 
 ## Asset attributes
 
