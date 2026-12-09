@@ -27,11 +27,12 @@ const okCerts = {
 describe('start helpers', () => {
   it('summarizes cert findings including orphans', () => {
     const findings = summarizeCertFindings({
-      root: { status: 'ok', reason: 'ok' },
+      root: { status: 'fail', reason: 'Caddy local root CA not found.' },
       trust: { trusted: false },
       handshakes: [{ status: 'fail', servername: 'a.sp', reason: 'bad' }],
       orphans: [{ sha1: 'AA' }],
     });
+    expect(findings.some((f) => f.kind === 'root')).toBe(true);
     expect(findings.some((f) => f.kind === 'trust')).toBe(true);
     expect(findings.some((f) => f.kind === 'site')).toBe(true);
     expect(findings.some((f) => f.kind === 'orphans')).toBe(true);
@@ -556,6 +557,42 @@ describe('start autostart / certs integration', () => {
     expect(code).toBe(0);
     const joined = logSpy.mock.calls.map((c) => c.join(' ')).join('\n');
     expect(joined).toMatch(/Certificates: ok/);
+  });
+
+  it('interactive start offers certs renew --root without --yes when the CA is broken', async () => {
+    const certsRenewFn = vi.fn(async () => 0);
+    const confirmFn = vi.fn(async () => false);
+    const code = await start({
+      verbose: true,
+      interactive: true,
+      confirm: confirmFn,
+      certsRenew: certsRenewFn,
+      exec: async () => ({ stdout: '', stderr: '', code: 0 }),
+      runCertsCheck: async () => ({
+        root: { status: 'fail', reason: 'Caddy local root CA not found.' },
+        trust: { trusted: false },
+        handshakes: [],
+        orphans: [],
+      }),
+      findPort443Conflict: async () => null,
+      getAutostartStatus: async () => ({
+        loaded: true,
+        plistExists: true,
+        plistPath: '/tmp/agent.plist',
+      }),
+      uid: 501,
+      ...instant443,
+    });
+    expect(code).toBe(0);
+    expect(certsRenewFn).toHaveBeenCalledTimes(1);
+    expect(certsRenewFn).toHaveBeenCalledWith(
+      expect.objectContaining({
+        root: true,
+        confirm: confirmFn,
+      })
+    );
+    expect(certsRenewFn.mock.calls[0][0].yes).toBeUndefined();
+    expect(certsRenewFn.mock.calls[0][0].iUnderstandRootRenewal).toBeUndefined();
   });
 
   it('[N-2] real site TLS failure still offers renew (Caddy serving)', async () => {

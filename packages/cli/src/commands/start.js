@@ -335,8 +335,18 @@ export async function start(options = {}) {
         console.log(chalk.yellow(`  • ${f.message}`));
       }
       if (interactive) {
+        const rootIssue = findings.some((f) => f.kind === 'root');
         const trustIssue = findings.some((f) => f.kind === 'trust');
         const siteIssue = findings.some((f) => f.kind === 'site');
+        // Broken root: never pass --yes. certsRenew --root owns the double
+        // confirmation (or --yes --i-understand-root-renewal off this path).
+        if (rootIssue) {
+          await (options.certsRenew || certsRenew)({
+            root: true,
+            exec,
+            confirm,
+          });
+        }
         if (trustIssue) {
           const doTrust = await confirm('Run `stagepass certs trust` now?', {
             default: false,

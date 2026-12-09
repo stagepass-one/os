@@ -44,4 +44,23 @@ describe('certs trust', () => {
     expect(code).toBe(1);
     expect(code).not.toBeUndefined();
   });
+
+  it('refuses non-TTY without --yes and does not run caddy trust', async () => {
+    const exec = vi.fn();
+    const previous = Object.getOwnPropertyDescriptor(process.stdin, 'isTTY');
+    Object.defineProperty(process.stdin, 'isTTY', {
+      configurable: true,
+      enumerable: true,
+      writable: true,
+      value: false,
+    });
+    try {
+      const code = await certsTrust({ yes: false, exec });
+      expect(code).toBe(1);
+      expect(exec).not.toHaveBeenCalled();
+    } finally {
+      if (previous) Object.defineProperty(process.stdin, 'isTTY', previous);
+      else delete process.stdin.isTTY;
+    }
+  });
 });

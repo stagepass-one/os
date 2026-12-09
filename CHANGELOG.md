@@ -13,6 +13,8 @@ Packages are versioned independently: `@stagepass/cli`, `@stagepass/loader`, `@s
 
 ### `@stagepass/cli`
 
+- Dependencies: `@inquirer/prompts` 8.8.2, chalk 5.6.2, commander 14.0.3, execa 9.6.1, ora 9.4.1, vitest 5.1.2. The next majors of those packages require Node 22+ (`@inquirer/prompts` 9 requires 22.22.2) and would break `engines.node` `>=20.17.0` (#8).
+- `stagepass start` offers `certs renew --root` (double confirmation; CA folder moved to a backup, never deleted) when the local CA is broken (#8).
 - Internal: drop unused `exact: true` on `buildWebflowSnippets` / `defaultSnippetPins`. Default snippets stay on the major alias `@2`; exact pins remain documented for hand-edited embeds (#177).
 - `stagepass start` with autostart on reloads Caddy when the LaunchAgent is already running and `127.0.0.1:443` is listening, instead of `launchctl kickstart -k` (which dropped port 443 for a few seconds). After that autostart path it waits up to 10s for 443 before reporting success; timeout exits 1 and suggests `stagepass doctor` (#159).
 - Origins: hostnames longer than 253 characters are rejected (RFC 1035; #176).

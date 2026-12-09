@@ -21,10 +21,40 @@ const SET = (c) => tlv(0x31, c);
 const INTEGER = (buf) => tlv(0x02, buf);
 const OID = (bytes) => tlv(0x06, bytes);
 const UTF8 = (s) => tlv(0x0c, Buffer.from(s, 'utf8'));
+/** BIT STRING, unused-bits = 0 (octet-aligned RSA signatures). */
 const BITSTRING = (buf) => tlv(0x03, Buffer.concat([Buffer.from([0x00]), buf]));
 const OCTETSTRING = (buf) => tlv(0x04, buf);
 const BOOL = (v) => tlv(0x01, Buffer.from([v ? 0xff : 0x00]));
 const CONTEXT = (n, buf) => tlv(0xa0 | n, buf);
+
+/**
+ * DER INTEGER for a non-negative value (X.509 serial, version, ECDSA r/s).
+ * Minimal encoding: strip redundant leading 0x00; prepend 0x00 only when the
+ * high bit of the remaining value is set. Empty / all-zero → a single 0x00.
+ * Non-minimal leading zeros are ERR_OSSL_ASN1_ILLEGAL_PADDING on OpenSSL 3.
+ *
+ * @param {Buffer|Uint8Array|number[]} [bytes]
+ * @returns {Buffer} complete INTEGER TLV
+ */
+export function encodeDerInteger(bytes) {
+  let buf = Buffer.from(bytes ?? []);
+  if (buf.length === 0) {
+    return INTEGER(Buffer.from([0x00]));
+  }
+  let start = 0;
+  while (
+    start < buf.length - 1 &&
+    buf[start] === 0x00 &&
+    (buf[start + 1] & 0x80) === 0
+  ) {
+    start += 1;
+  }
+  buf = buf.subarray(start);
+  if (buf[0] & 0x80) {
+    buf = Buffer.concat([Buffer.from([0x00]), buf]);
+  }
+  return INTEGER(buf);
+}
 
 // 1.2.840.113549.1.1.11 sha256WithRSAEncryption
 const OID_SHA256_RSA = Buffer.from([0x2a, 0x86, 0x48, 0x86, 0xf7, 0x0d, 0x01, 0x01, 0x0b]);
@@ -51,12 +81,6 @@ function encodeTime(date) {
     return tlv(0x17, Buffer.from(`${String(y).slice(-2)}${mm}${dd}${hh}${mi}${ss}Z`));
   }
   return tlv(0x18, Buffer.from(`${String(y).padStart(4, '0')}${mm}${dd}${hh}${mi}${ss}Z`));
-}
-
-function positiveInteger(bytes) {
-  let buf = Buffer.from(bytes);
-  if (buf[0] & 0x80) buf = Buffer.concat([Buffer.from([0x00]), buf]);
-  return INTEGER(buf);
 }
 
 function extension(oid, critical, value) {
@@ -92,6 +116,9 @@ function toPem(der) {
  * @param {Date} [opts.notAfter]
  * @param {Date} [opts.now]
  * @param {number} [opts.validDays]
+ * @param {Buffer|Uint8Array|number[]} [opts.serial] unsigned serial bytes
+ * @param {{ publicKey: import('node:crypto').KeyObject, privateKey: import('node:crypto').KeyObject }} [opts.keys]
+ * @param {number} [opts.modulusLength]
  * @returns {{ pem: string, cert: X509Certificate, fingerprint256: string, fingerprint: string }}
  */
 export function makeSelfSignedCertificate(opts = {}) {
@@ -107,17 +134,22 @@ export function makeSelfSignedCertificate(opts = {}) {
       now.getTime() + (opts.validDays ?? 400) * 24 * 60 * 60 * 1000
     );
 
-  const { publicKey, privateKey } = generateKeyPairSync('rsa', {
-    modulusLength: 2048,
-  });
+  const { publicKey, privateKey } =
+    opts.keys ||
+    generateKeyPairSync('rsa', {
+      modulusLength: opts.modulusLength ?? 2048,
+    });
   const spki = publicKey.export({ type: 'spki', format: 'der' });
 
   const exts = [basicConstraintsExtension(isCa)];
   if (dnsNames.length > 0) exts.push(sanExtension(dnsNames));
 
+  const serial =
+    opts.serial != null ? encodeDerInteger(opts.serial) : encodeDerInteger(randomBytes(8));
+
   const tbs = SEQUENCE([
-    CONTEXT(0, INTEGER(Buffer.from([0x02]))),
-    positiveInteger(randomBytes(8)),
+    CONTEXT(0, encodeDerInteger([0x02])),
+    serial,
     algorithmIdentifier(),
     nameCn(cn),
     SEQUENCE([encodeTime(notBefore), encodeTime(notAfter)]),
