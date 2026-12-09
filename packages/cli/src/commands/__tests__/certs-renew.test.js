@@ -292,4 +292,96 @@ describe('certs renew command', () => {
       })
     );
   });
+
+  it('cancels --root when the first or second confirmation is declined', async () => {
+    const move = vi.fn();
+    const firstNo = await certsRenew({
+      root: true,
+      confirm: async () => false,
+      moveLocalCaAuthorityToBackup: move,
+    });
+    expect(firstNo).toBe(1);
+    expect(move).not.toHaveBeenCalled();
+
+    let n = 0;
+    const secondNo = await certsRenew({
+      root: true,
+      confirm: async () => {
+        n += 1;
+        return n === 1;
+      },
+      moveLocalCaAuthorityToBackup: move,
+    });
+    expect(secondNo).toBe(1);
+    expect(n).toBe(2);
+    expect(move).not.toHaveBeenCalled();
+  });
+
+  it('skips orphans without a valid SHA-1 and never deletes by CN', async () => {
+    const deleteFn = vi.fn();
+    const logSpy = vi.spyOn(console, 'log').mockImplementation(() => {});
+    try {
+      const code = await certsRenew({
+        removeOrphans: true,
+        skipSudo: true,
+        brewPrefix: null,
+        runCheck: async () => ({
+          orphans: [
+            { sha1: '', sha256: 'AA'.repeat(32) },
+            { sha1: 'Caddy Local Authority', sha256: 'BB'.repeat(32) },
+          ],
+        }),
+        confirm: async () => true,
+        deleteKeychainCertificateBySha1: deleteFn,
+        exec: async () => ({ stdout: '', stderr: '', code: 0 }),
+      });
+      expect(code).toBe(0);
+      expect(deleteFn).not.toHaveBeenCalled();
+      const joined = logSpy.mock.calls.map((c) => c.join(' ')).join('\n');
+      expect(joined).toMatch(/Skipping orphan without valid SHA-1/);
+      expect(joined).not.toMatch(/-c /);
+    } finally {
+      logSpy.mockRestore();
+    }
+  });
+
+  it('does not renew when the user declines site repair', async () => {
+    const renew = vi.fn();
+    const code = await certsRenew({
+      loadProjects: async () => ({ projects: { 'demo.sp': { root: '/tmp' } } }),
+      runCheck: async () => ({
+        root: { status: 'ok', reason: 'ok' },
+        handshakes: [
+          { status: 'fail', servername: 'demo.sp', reason: 'expired' },
+        ],
+      }),
+      confirm: async () => false,
+      renewSiteCertificates: renew,
+      exec: async () => ({ stdout: '', stderr: '', code: 0 }),
+    });
+    expect(code).toBe(1);
+    expect(renew).not.toHaveBeenCalled();
+  });
+
+  it('skips handshake results do not trigger site deletion', async () => {
+    const renew = vi.fn();
+    const code = await certsRenew({
+      yes: true,
+      loadProjects: async () => ({ projects: { 'demo.sp': { root: '/tmp' } } }),
+      runCheck: async () => ({
+        root: { status: 'fail', reason: 'missing' },
+        handshakes: [
+          {
+            status: 'skip',
+            servername: 'demo.sp',
+            reason: 'Caddy is not serving :443; TLS not checkable.',
+          },
+        ],
+      }),
+      renewSiteCertificates: renew,
+      exec: async () => ({ stdout: '', stderr: '', code: 0 }),
+    });
+    expect(code).toBe(0);
+    expect(renew).not.toHaveBeenCalled();
+  });
 });
