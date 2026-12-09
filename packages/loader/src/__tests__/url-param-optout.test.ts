@@ -202,6 +202,22 @@ describe('URL param opt-out and console sessions (#33)', () => {
     expect(localStorage.getItem(SESSION_KEY)).toBeNull();
   });
 
+  it('does not throw when history.replaceState fails while stripping the URL param', async () => {
+    setLocation({
+      search: '?stagepass=leak-me.sp&keep=1',
+      href: 'https://www.example.com/docs?stagepass=leak-me.sp&keep=1',
+      pathname: '/docs',
+      hash: '#top',
+    });
+    vi.spyOn(history, 'replaceState').mockImplementation(() => {
+      throw new Error('History cannot be mutated');
+    });
+    (window as unknown as { stagepassDisableUrlParam: boolean }).stagepassDisableUrlParam = true;
+    await expect(boot()).resolves.toBeUndefined();
+    expect(localStorage.getItem(SESSION_KEY)).toBeNull();
+    expect(sp().vars.domain).toBe('www.example.com');
+  });
+
   it.each(['off', '0', 'false'])(
     '?stagepass=%s still ends a session when the URL parameter is disabled',
     async (flag) => {
@@ -299,6 +315,21 @@ describe('URL param opt-out and console sessions (#33)', () => {
     expect(sp().vars.domain).toBe('foo.sp');
     expect(sp().disconnect()).toBe(true);
     expect(localStorage.getItem(SESSION_KEY)).toBeNull();
+    expect(reload).toHaveBeenCalledTimes(1);
+  });
+
+  it('disconnect still returns true and reloads when removeItem throws', async () => {
+    startSession('foo.sp');
+    const { reload } = setLocation();
+    await boot();
+    vi.spyOn(Storage.prototype, 'removeItem').mockImplementation(() => {
+      throw new Error('The quota has been exceeded.');
+    });
+    let result: boolean | undefined;
+    expect(() => {
+      result = sp().disconnect();
+    }).not.toThrow();
+    expect(result).toBe(true);
     expect(reload).toHaveBeenCalledTimes(1);
   });
 

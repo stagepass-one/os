@@ -13,6 +13,7 @@ export default defineConfig([
   {
     entry: { loader: 'src/index.ts' },
     format: ['iife'],
+    globalName: 'Stagepass',
     clean: true,
     minify: false,
     define,
@@ -24,6 +25,7 @@ export default defineConfig([
   {
     entry: { loader: 'src/index.ts' },
     format: ['iife'],
+    globalName: 'Stagepass',
     clean: false,
     minify: true,
     define,
