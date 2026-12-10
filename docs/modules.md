@@ -52,8 +52,8 @@ Published modules **2.2.3** declares peer `@stagepass/loader` `>=2.0.0 || >=2.3.
 **Params Module** (unreleased `params.min.js`) — [full page](./modules-params.md)
 
 * CDN and npm file available from the next `@stagepass/modules` release; load as a manual script tag (no CLI flag)
-* Carry UTM query values into form fields; click-ids only via `sp.params.track` or `data-stagepass-params-track`; no device storage
-* `sp.params.get` / `all` / `fill` / `track`
+* Carry UTM query values into form fields and (opt-in) same-origin links; click-ids only via `sp.params.track` or `data-stagepass-params-track`; no device storage
+* `sp.params.get` / `all` / `fill` / `track` / `links`
 * Not included in `all.min.js`
 
 **Format Module** (unreleased `format.min.js`) — [full page](./modules-format.md)
@@ -81,7 +81,7 @@ Unreleased. See **[modules-webflow.md](./modules-webflow.md)** for `sp.webflow` 
 
 ## Params helpers
 
-Unreleased. See **[modules-params.md](./modules-params.md)** for `sp.params` (`get`, `all`, `fill`, `track`). The CDN/npm file ships with the next `@stagepass/modules` release. No cookies or Web Storage.
+Unreleased. See **[modules-params.md](./modules-params.md)** for `sp.params` (`get`, `all`, `fill`, `track`, `links`). The CDN/npm file ships with the next `@stagepass/modules` release. No cookies or Web Storage.
 
 ## Format helpers
 

@@ -14,6 +14,8 @@ if (sp.params) {
   void sp.params.get('gclid');
   void sp.params.fill();
   void sp.params.fill(document.body);
+  void sp.params.links();
+  void sp.params.links(document.body);
 }
 // @ts-expect-error inject module is not declared in this project
 void sp.inject;

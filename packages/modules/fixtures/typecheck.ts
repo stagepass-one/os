@@ -64,6 +64,8 @@ if (api.params) {
   void api.params.all();
   api.params.track('ref');
   void api.params.fill();
+  void api.params.links();
+  void api.params.links(document.body);
 }
 if (api.format) {
   void api.format.run();

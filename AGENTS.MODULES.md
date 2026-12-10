@@ -95,7 +95,7 @@ This profile is a **superset** and already includes the full Loader contract.
   - `sp.webflow.on('breakpoint', fn)` (991 / 767 / 479, change only, unsubscribe)
   - `sp.webflow.page(scope, fn, key?)` (`data-wf-page` id or path pattern)
   - Same handler or key registered twice runs once
-- Params (unreleased `params.min.js`, not in `all.min.js`; CDN/npm from the next `@stagepass/modules` release): `sp.params.get` / `all` / `fill` / `track` copy UTM query values into form fields; click-ids (`gclid`, `fbclid`, `msclkid`) only via `track()` or `data-stagepass-params-track`; no device storage
+- Params (unreleased `params.min.js`, not in `all.min.js`; CDN/npm from the next `@stagepass/modules` release): `sp.params.get` / `all` / `fill` / `track` / `links` copy UTM query values into form fields and (opt-in) same-origin links; click-ids (`gclid`, `fbclid`, `msclkid`) only via `track()` or `data-stagepass-params-track`; `data-stagepass-params-links="true"` auto-decorates internal links; no device storage
 - Format (unreleased `format.min.js`, not in `all.min.js`; CDN/npm from the next `@stagepass/modules` release): `sp.format.run` rewrites opt-in CMS dates, numbers and currencies with `Intl`; no device storage
 
 ## Constraints (hard limits)
