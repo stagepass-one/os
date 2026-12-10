@@ -84,6 +84,7 @@ describe('Format module', () => {
     restoreReady = undefined;
     document.documentElement.lang = restoreLang;
     document.documentElement.removeAttribute('data-sp-format-locale');
+    vi.useRealTimers();
     vi.restoreAllMocks();
     vi.resetModules();
     document.body.replaceChildren();
@@ -191,6 +192,67 @@ describe('Format module', () => {
       document.body.appendChild(el);
       expect(sp.format.run()).toBe(0);
       expect(el.textContent).toBe('1234');
+    });
+  });
+
+  describe('year', () => {
+    it('replaces the placeholder with the current year and is idempotent', async () => {
+      restoreReady = stubReadyState('loading');
+      const sp = await loadFormat();
+      vi.useFakeTimers();
+      vi.setSystemTime(new Date(2027, 0, 1));
+      document.documentElement.lang = 'en-US';
+      const el = marked('year', '2024');
+      document.body.appendChild(el);
+      expect(sp.format.run()).toBe(1);
+      expect(el.textContent).toBe('2027');
+      expect(el.getAttribute('data-sp-format-value')).toBe('2024');
+      expect(sp.format.run()).toBe(0);
+      expect(el.textContent).toBe('2027');
+    });
+
+    it('does not group and keeps locale digits for ar-EG and fa', async () => {
+      restoreReady = stubReadyState('loading');
+      const sp = await loadFormat();
+      vi.useFakeTimers();
+      vi.setSystemTime(new Date(2027, 0, 1));
+      const ar = marked('year', '2024', { 'data-sp-format-locale': 'ar-EG' });
+      const fa = marked('year', '2024', { 'data-sp-format-locale': 'fa' });
+      document.body.append(ar, fa);
+      expect(sp.format.run()).toBe(2);
+      const arOut = new Intl.NumberFormat('ar-EG', { useGrouping: false }).format(2027);
+      const faOut = new Intl.NumberFormat('fa', { useGrouping: false }).format(2027);
+      expect(ar.textContent).toBe(arOut);
+      expect(fa.textContent).toBe(faOut);
+      expect(ar.textContent).not.toMatch(/[,\u00a0\u202f\u066c]/);
+      expect(fa.textContent).not.toMatch(/[,\u00a0\u202f\u066c]/);
+      // Documented: digits follow Intl (Eastern Arabic / Persian when the runtime emits them).
+      expect(arOut === '2027' || /[^\x00-\x7F]/.test(arOut)).toBe(true);
+      expect(faOut === '2027' || /[^\x00-\x7F]/.test(faOut)).toBe(true);
+    });
+
+    it('renders from–current with an en dash; future or invalid from is ignored', async () => {
+      restoreReady = stubReadyState('loading');
+      const sp = await loadFormat();
+      vi.useFakeTimers();
+      vi.setSystemTime(new Date(2027, 0, 1));
+      const range = marked('year', '2019', {
+        'data-sp-format-locale': 'en-US',
+        'data-sp-format-year-from': '2019',
+      });
+      const future = marked('year', '2024', {
+        'data-sp-format-locale': 'en-US',
+        'data-sp-format-year-from': '2030',
+      });
+      const invalid = marked('year', '2024', {
+        'data-sp-format-locale': 'en-US',
+        'data-sp-format-year-from': 'nope',
+      });
+      document.body.append(range, future, invalid);
+      expect(sp.format.run()).toBe(3);
+      expect(range.textContent).toBe('2019\u20132027');
+      expect(future.textContent).toBe('2027');
+      expect(invalid.textContent).toBe('2027');
     });
   });
 
@@ -332,7 +394,8 @@ describe('Format module', () => {
       });
       const sp = await loadFormat();
       const el = marked('number', '1,234', { 'data-sp-format-locale': 'en-US' });
-      document.body.appendChild(el);
+      const year = marked('year', '2024', { 'data-sp-format-locale': 'en-US' });
+      document.body.append(el, year);
       sp.format.run();
       expect(setItem).not.toHaveBeenCalled();
       expect(cookieSet).not.toHaveBeenCalled();

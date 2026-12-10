@@ -1,5 +1,5 @@
 /**
- * Rewrite opt-in CMS dates, numbers and currencies with Intl.
+ * Rewrite opt-in CMS dates, numbers, currencies and the current year with Intl.
  * No cookies, Web Storage, IndexedDB, or network. Idempotent if the script
  * is loaded twice. No-op without a DOM.
  */
@@ -11,6 +11,7 @@
   const LOCALE = 'data-sp-format-locale';
   const STYLE = 'data-sp-format-style';
   const CURRENCY = 'data-sp-format-currency';
+  const YEAR_FROM = 'data-sp-format-year-from';
 
   function getStagepassObject(): any | null {
     const sp =
@@ -124,12 +125,24 @@
   function apply(el: Element): boolean {
     if (el.hasAttribute(VALUE)) return false;
     const kind = (el.getAttribute(ATTR) || '').trim().toLowerCase();
-    if (kind !== 'date' && kind !== 'number' && kind !== 'currency') return false;
+    if (kind !== 'date' && kind !== 'number' && kind !== 'currency' && kind !== 'year')
+      return false;
     const orig = (el.getAttribute('datetime') || el.textContent || '').trim();
-    if (!orig) return false;
+    if (kind !== 'year' && !orig) return false;
     const loc = localeOf(el);
     let out = '';
-    if (kind === 'date') {
+    if (kind === 'year') {
+      const y = new Date().getFullYear();
+      const fmt = intl('number', loc, { useGrouping: false });
+      if (!fmt) return false;
+      const nf = fmt as Intl.NumberFormat;
+      out = nf.format(y);
+      const fromRaw = (el.getAttribute(YEAR_FROM) || '').trim();
+      if (/^\d{4}$/.test(fromRaw)) {
+        const from = +fromRaw;
+        if (from < y) out = nf.format(from) + '\u2013' + out;
+      }
+    } else if (kind === 'date') {
       const dt = parseDate(orig);
       if (!dt) return false;
       const fmt = intl('date', loc, { dateStyle: dateStyle(el.getAttribute(STYLE)) });

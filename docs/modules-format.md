@@ -22,9 +22,10 @@ Mark a CMS-rendered node. Unmarked elements are left alone.
 
 | Attribute | Role |
 | --- | --- |
-| `data-sp-format` | Type: `date`, `number`, or `currency` |
+| `data-sp-format` | Type: `date`, `number`, `currency`, or `year` |
 | `data-sp-format-style` | Date style: `short`, `medium` (default), `long`, or `full` |
 | `data-sp-format-currency` | ISO 4217 code when the type is `currency` (for example `EUR`) |
+| `data-sp-format-year-from` | Optional start year when the type is `year` (four digits). Renders `from–current` with an en dash |
 | `data-sp-format-locale` | Locale override on the element, or on `html` / `body` for the page |
 | `data-sp-format-value` | Set after a successful rewrite; the original raw value. Skip this node next time |
 
@@ -36,6 +37,8 @@ A `<time datetime="…">` uses the `datetime` value as the raw input (ISO dates 
 <span data-sp-format="date" data-sp-format-style="long">December 7, 2026</span>
 <span data-sp-format="number">1,234.5</span>
 <span data-sp-format="currency" data-sp-format-currency="EUR">1234.5</span>
+<span data-sp-format="year">2024</span>
+<span data-sp-format="year" data-sp-format-year-from="2019">2019</span>
 <html lang="de-DE">
   <!-- or: <html data-sp-format-locale="de-DE"> -->
 ```
@@ -43,6 +46,8 @@ A `<time datetime="…">` uses the `datetime` value as the raw input (ISO dates 
 ## Parsing
 
 Dates: Webflow English CMS text such as `December 7, 2026`, and ISO dates (`2026-12-07`, optional time). A four-digit year is required. Numbers: optional thousand separators (`1,234.5` or `1.234,5`) and currency symbols in the text. Currency still needs `data-sp-format-currency`.
+
+`year` does not parse the existing text. It writes `new Date().getFullYear()` with `Intl.NumberFormat` and `useGrouping: false` (so `2027` never becomes `2,027`). Locales such as `ar-EG` and `fa` keep that locale’s digits (Eastern Arabic or Persian when `Intl` emits them) and never grouping separators. Optional `data-sp-format-year-from="2019"` renders `2019–2026` (en dash). A from-year greater than the current year, or an invalid from (not four digits), leaves only the current year.
 
 If parsing or `Intl` fails, the element is **untouched** (no `Invalid Date`, no `NaN`, no `data-sp-format-value`).
 
