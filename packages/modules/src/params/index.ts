@@ -168,12 +168,17 @@
       const wf = sp.webflow;
       if (wf && typeof wf.ready === 'function') {
         wf.ready(runFill);
-        return;
-      }
-      if (document.readyState === 'loading') {
+      } else if (document.readyState === 'loading') {
         document.addEventListener('DOMContentLoaded', runFill, { once: true });
       } else {
         runFill();
+      }
+      if (wf && typeof wf.on === 'function') {
+        try {
+          wf.on('render', runFill);
+        } catch (err) {
+          report(sp, err);
+        }
       }
     }
 

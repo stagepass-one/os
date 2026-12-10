@@ -46,6 +46,8 @@ Published modules **2.2.3** declares peer `@stagepass/loader` `>=2.0.0 || >=2.3.
 * `sp.webflow.reinit` after dynamically inserted content (`destroy` / `ready` / `ix2.init`, guarded)
 * Breakpoints as events (991 / 767 / 479, change only, unsubscribe)
 * Page scope (`data-wf-page` or a path pattern)
+* `sp.webflow.waitFor` for an element that appears later (one `MutationObserver`; timeout default 10 s)
+* Passive Finsweet List Load bridge (`on('render')` with `{ source: 'finsweet' }`; third-party APIs, not bundled)
 * Never twice (same handler or key; safe if the script is injected twice)
 * Not included in `all.min.js`
 
@@ -77,7 +79,7 @@ See **[modules-maintenance.md](./modules-maintenance.md)** for `sp.maintenance`.
 
 ## Webflow helpers
 
-Unreleased. See **[modules-webflow.md](./modules-webflow.md)** for `sp.webflow` (`ready`, `reinit`, `on('breakpoint')`, `page`). The CDN/npm file ships with the next `@stagepass/modules` release.
+Unreleased. See **[modules-webflow.md](./modules-webflow.md)** for `sp.webflow` (`ready`, `reinit`, `on('breakpoint'|'render')`, `page`, `waitFor`). The CDN/npm file ships with the next `@stagepass/modules` release.
 
 ## Params helpers
 
