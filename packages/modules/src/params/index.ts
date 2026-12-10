@@ -277,7 +277,7 @@
       }
       if (wf && typeof wf.on === 'function') {
         try {
-          wf.on('render', runFill);
+          wf.on('render', autoLinks ? runAuto : runFill);
         } catch (err) {
           report(sp, err);
         }

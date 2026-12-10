@@ -110,13 +110,11 @@ if (sp.params) {
 }
 ```
 
-Auto-decoration is **off** unless the params script tag has `data-stagepass-params-links="true"`. With that attribute the module runs `links()` on ready (same `sp.webflow.ready` / `DOMContentLoaded` path as auto-fill) and on **added `a` elements** (the existing `MutationObserver`). Calling `links()` yourself always works, with or without the attribute.
-
-The webflow `render` event subscription is a follow-up after #230 (that event is not in this worktree).
+Auto-decoration is **off** unless the params script tag has `data-stagepass-params-links="true"`. With that attribute the module runs `links()` on ready (same `sp.webflow.ready` / `DOMContentLoaded` path as auto-fill), on **added `a` elements** (the existing `MutationObserver`), and on `sp.webflow.on('render')` when the webflow module is present (Finsweet List Load). Calling `links()` yourself always works, with or without the attribute. Without the webflow module there is no error; auto-links still run on ready and added nodes.
 
 ## Auto fill
 
-The module fills once when the DOM is ready: it uses `sp.webflow.ready` when that API is already present, otherwise `DOMContentLoaded` (or immediately if the document is already parsed). If `sp.webflow.on` is present, it also subscribes to `render` (Finsweet List Load) so newly rendered forms are filled. A `MutationObserver` then fills **added `form` elements** (Webflow CMS lists, popups). With `data-stagepass-params-links="true"` the same ready path and observer also decorate added `a` elements. Auto-fill and auto-link errors go to `sp.error` and never escape.
+The module fills once when the DOM is ready: it uses `sp.webflow.ready` when that API is already present, otherwise `DOMContentLoaded` (or immediately if the document is already parsed). If `sp.webflow.on` is present, it also subscribes to `render` (Finsweet List Load) so newly rendered forms are filled. A `MutationObserver` then fills **added `form` elements** (Webflow CMS lists, popups). With `data-stagepass-params-links="true"` the same ready path, observer, and `render` event also decorate `a` elements. Auto-fill and auto-link errors go to `sp.error` and never escape.
 
 ## Types
 

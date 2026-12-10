@@ -719,6 +719,99 @@ describe('Params module', () => {
       document.dispatchEvent(new Event('DOMContentLoaded'));
       expect(el.getAttribute('href')).toBe('/pricing?utm_source=a');
     });
+
+    it('with opt-in, the webflow render event decorates links', async () => {
+      restoreQuery = stubQuery('?utm_source=a&utm_medium=b');
+      restoreReady = stubReadyState('loading');
+      restoreScript = optInLinksScript();
+      const renderFns: Array<() => void> = [];
+      await loadParams(
+        mockLoader({
+          webflow: {
+            ready: (fn: () => void) => fn(),
+            on: (event: string, fn: () => void) => {
+              if (event === 'render') renderFns.push(fn);
+              return () => {};
+            },
+          },
+        })
+      );
+      expect(renderFns).toHaveLength(1);
+      for (const obs of observers) obs.disconnect();
+      const el = anchor('/pricing');
+      document.body.appendChild(el);
+      expect(el.getAttribute('href')).toBe('/pricing');
+      renderFns[0]();
+      expect(el.getAttribute('href')).toBe(
+        '/pricing?utm_source=a&utm_medium=b'
+      );
+    });
+
+    it('without opt-in, the webflow render event does not decorate links', async () => {
+      restoreQuery = stubQuery('?utm_source=a');
+      restoreReady = stubReadyState('loading');
+      const renderFns: Array<() => void> = [];
+      await loadParams(
+        mockLoader({
+          webflow: {
+            ready: (fn: () => void) => fn(),
+            on: (event: string, fn: () => void) => {
+              if (event === 'render') renderFns.push(fn);
+              return () => {};
+            },
+          },
+        })
+      );
+      expect(renderFns).toHaveLength(1);
+      for (const obs of observers) obs.disconnect();
+      const el = anchor('/pricing');
+      document.body.appendChild(el);
+      renderFns[0]();
+      expect(el.getAttribute('href')).toBe('/pricing');
+    });
+
+    it('with opt-in, repeated render events do not duplicate params', async () => {
+      restoreQuery = stubQuery('?utm_source=a&utm_medium=b');
+      restoreReady = stubReadyState('loading');
+      restoreScript = optInLinksScript();
+      const renderFns: Array<() => void> = [];
+      await loadParams(
+        mockLoader({
+          webflow: {
+            ready: (fn: () => void) => fn(),
+            on: (event: string, fn: () => void) => {
+              if (event === 'render') renderFns.push(fn);
+              return () => {};
+            },
+          },
+        })
+      );
+      for (const obs of observers) obs.disconnect();
+      const el = anchor('/pricing');
+      document.body.appendChild(el);
+      renderFns[0]();
+      const first = el.getAttribute('href');
+      expect(first).toBe('/pricing?utm_source=a&utm_medium=b');
+      renderFns[0]();
+      renderFns[0]();
+      expect(el.getAttribute('href')).toBe(first);
+      expect(first?.split('utm_source=').length).toBe(2);
+      expect(first?.split('utm_medium=').length).toBe(2);
+    });
+
+    it('with opt-in, absence of the webflow module is harmless', async () => {
+      restoreQuery = stubQuery('?utm_source=a');
+      restoreReady = stubReadyState('loading');
+      restoreScript = optInLinksScript();
+      const sp = await loadParams();
+      expect(sp.webflow).toBeUndefined();
+      expect(sp.error).not.toHaveBeenCalled();
+      const el = anchor('/pricing');
+      document.body.appendChild(el);
+      await vi.waitFor(() => {
+        expect(el.getAttribute('href')).toBe('/pricing?utm_source=a');
+      });
+    });
   });
 
   describe('no storage', () => {

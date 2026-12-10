@@ -36,7 +36,9 @@ export interface StagepassParamsAPI {
    * hash-only hrefs, `download` links, and `data-sp-params-skip`.
    * Values use the same hygiene as `fill()`. Returns the number of
    * links whose `href` was updated. Auto-runs only when the params
-   * script has `data-stagepass-params-links="true"`.
+   * script has `data-stagepass-params-links="true"` (ready, added `a`
+   * nodes, and `sp.webflow.on('render')` when the webflow module is
+   * present).
    */
   links: (root?: ParentNode | null) => number;
   /**
