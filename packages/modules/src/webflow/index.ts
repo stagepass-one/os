@@ -1,5 +1,6 @@
 /**
- * Webflow helpers: ready (Webflow.push), reinit, breakpoints, page scope.
+ * Webflow helpers: ready (Webflow.push), reinit, breakpoints, page scope,
+ * waitFor, and a passive Finsweet List Load render bridge.
  * Idempotent: the same handler or key registered twice runs once; a second
  * script tag reuses the existing API.
  */
@@ -11,7 +12,12 @@
     maxWidth: number | null;
   };
 
+  type RenderPayload = { source: 'finsweet' };
+
+  type WaitForOpts = { timeout?: number; key?: string };
+
   const BP_WATCH = ['(max-width: 479px)', '(max-width: 767px)', '(max-width: 991px)'];
+  const WAIT_DEFAULT_MS = 10000;
 
   function getStagepassObject(): any | null {
     const sp =
@@ -153,9 +159,14 @@
     const readyKeys = new Set<string>();
     const pageFns = new Set<Function>();
     const pageKeys = new Set<string>();
+    const waitFns = new Set<Function>();
+    const waitKeys = new Set<string>();
     const bpListeners = new Set<(payload: BreakpointPayload) => void>();
+    const renderListeners = new Set<(payload: RenderPayload) => void>();
     let lastBp: BreakpointName | null = null;
     let watching = false;
+    let hookedV2 = false;
+    let hookedV1 = false;
 
     function claim(
       fn: unknown,
@@ -212,6 +223,84 @@
       }
     }
 
+    function emitRender(): void {
+      const payload: RenderPayload = { source: 'finsweet' };
+      renderListeners.forEach((fn) => runSafe(sp, fn, payload));
+    }
+
+    function onFsRender(): void {
+      reinit();
+      emitRender();
+    }
+
+    function eachInstance(value: any, fn: (inst: any) => void): void {
+      if (!value) return;
+      const many =
+        typeof value.length === 'number' &&
+        typeof value.addHook !== 'function' &&
+        typeof value.on !== 'function';
+      if (many) {
+        for (let i = 0; i < value.length; i++) fn(value[i]);
+        return;
+      }
+      fn(value);
+    }
+
+    function waitFor(selector: string, fn: (el: Element) => void, opts?: WaitForOpts): void {
+      if (typeof selector !== 'string' || typeof fn !== 'function') return;
+      let found: Element | null = null;
+      try {
+        found = document.querySelector(selector);
+      } catch (err) {
+        report(sp, err);
+        return;
+      }
+      const key = opts && opts.key;
+      if (!claim(fn, key, waitFns, waitKeys)) return;
+      if (found) {
+        runSafe(sp, fn, found);
+        return;
+      }
+      const ms =
+        opts && typeof opts.timeout === 'number' && isFinite(opts.timeout)
+          ? Math.max(0, opts.timeout)
+          : WAIT_DEFAULT_MS;
+      let obs: MutationObserver | null = null;
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      const done = () => {
+        if (obs) {
+          try {
+            obs.disconnect();
+          } catch (_) {}
+          obs = null;
+        }
+        if (timer != null) {
+          clearTimeout(timer);
+          timer = undefined;
+        }
+      };
+      const check = () => {
+        try {
+          const el = document.querySelector(selector);
+          if (!el) return;
+          done();
+          runSafe(sp, fn, el);
+        } catch (err) {
+          done();
+          report(sp, err);
+        }
+      };
+      try {
+        obs = new MutationObserver(check);
+        obs.observe(document.documentElement, { childList: true, subtree: true });
+      } catch (err) {
+        report(sp, err);
+        return;
+      }
+      timer = setTimeout(done, ms);
+      check();
+    }
+
     function emitBreakpoint(): void {
       const payload = currentBreakpoint();
       if (payload.name === lastBp) return;
@@ -234,24 +323,119 @@
       }
     }
 
-    function on(
-      event: string,
-      fn: (payload: BreakpointPayload) => void
-    ): () => void {
-      if (event !== 'breakpoint' || typeof fn !== 'function') return () => {};
-      if (bpListeners.has(fn)) {
+    function on(event: string, fn: Function): () => void {
+      if (typeof fn !== 'function') return () => {};
+      if (event === 'breakpoint') {
+        if (bpListeners.has(fn as (payload: BreakpointPayload) => void)) {
+          return () => {
+            bpListeners.delete(fn as (payload: BreakpointPayload) => void);
+          };
+        }
+        bpListeners.add(fn as (payload: BreakpointPayload) => void);
+        ensureWatch();
         return () => {
-          bpListeners.delete(fn);
+          bpListeners.delete(fn as (payload: BreakpointPayload) => void);
         };
       }
-      bpListeners.add(fn);
-      ensureWatch();
-      return () => {
-        bpListeners.delete(fn);
-      };
+      if (event === 'render') {
+        if (renderListeners.has(fn as (payload: RenderPayload) => void)) {
+          return () => {
+            renderListeners.delete(fn as (payload: RenderPayload) => void);
+          };
+        }
+        renderListeners.add(fn as (payload: RenderPayload) => void);
+        return () => {
+          renderListeners.delete(fn as (payload: RenderPayload) => void);
+        };
+      }
+      return () => {};
     }
 
-    sp.webflow = { ready, reinit, page, on };
+    function attachV2(queue: any): void {
+      if (hookedV2 || !queue || typeof queue.push !== 'function') return;
+      hookedV2 = true;
+      try {
+        queue.push([
+          'list',
+          (instances: any) => {
+            eachInstance(instances, (inst) => {
+              try {
+                if (inst && typeof inst.addHook === 'function') {
+                  inst.addHook('afterRender', onFsRender);
+                }
+              } catch (err) {
+                report(sp, err);
+              }
+            });
+          },
+        ]);
+      } catch (err) {
+        hookedV2 = false;
+        report(sp, err);
+      }
+    }
+
+    function attachV1(queue: any): void {
+      if (hookedV1 || !queue || typeof queue.push !== 'function') return;
+      hookedV1 = true;
+      try {
+        queue.push([
+          'cmsload',
+          (instances: any) => {
+            eachInstance(instances, (inst) => {
+              try {
+                if (inst && typeof inst.on === 'function') {
+                  inst.on('renderitems', onFsRender);
+                }
+              } catch (err) {
+                report(sp, err);
+              }
+            });
+          },
+        ]);
+      } catch (err) {
+        hookedV1 = false;
+        report(sp, err);
+      }
+    }
+
+    /** Hook a Finsweet queue if it exists now; otherwise notice a later assignment. */
+    function whenFs(name: 'FinsweetAttributes' | 'fsAttributes', attach: (q: any) => void): void {
+      try {
+        const w = window as any;
+        const existing = w[name];
+        if (existing && typeof existing.push === 'function') {
+          attach(existing);
+          return;
+        }
+        if (existing) return;
+        let cur = existing;
+        Object.defineProperty(w, name, {
+          configurable: true,
+          enumerable: true,
+          get() {
+            return cur;
+          },
+          set(v) {
+            cur = v;
+            try {
+              Object.defineProperty(w, name, {
+                configurable: true,
+                enumerable: true,
+                writable: true,
+                value: v,
+              });
+            } catch (_) {}
+            if (v && typeof v.push === 'function') attach(v);
+          },
+        });
+      } catch (_) {}
+    }
+
+    whenFs('FinsweetAttributes', attachV2);
+    whenFs('fsAttributes', attachV1);
+
+    sp.webflow = { ready, reinit, page, waitFor, on };
   }
 
   const sp = getStagepassObject() || {};

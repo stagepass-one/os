@@ -116,7 +116,7 @@ The webflow `render` event subscription is a follow-up after #230 (that event is
 
 ## Auto fill
 
-The module fills once when the DOM is ready: it uses `sp.webflow.ready` when that API is already present, otherwise `DOMContentLoaded` (or immediately if the document is already parsed). A `MutationObserver` then fills **added `form` elements** (Webflow CMS lists, popups). With `data-stagepass-params-links="true"` the same ready path and observer also decorate added `a` elements. Auto-fill and auto-link errors go to `sp.error` and never escape.
+The module fills once when the DOM is ready: it uses `sp.webflow.ready` when that API is already present, otherwise `DOMContentLoaded` (or immediately if the document is already parsed). If `sp.webflow.on` is present, it also subscribes to `render` (Finsweet List Load) so newly rendered forms are filled. A `MutationObserver` then fills **added `form` elements** (Webflow CMS lists, popups). With `data-stagepass-params-links="true"` the same ready path and observer also decorate added `a` elements. Auto-fill and auto-link errors go to `sp.error` and never escape.
 
 ## Types
 

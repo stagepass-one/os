@@ -11,11 +11,18 @@ if (sp.webflow) {
   }, 'boot');
   sp.webflow.page('/about', () => undefined);
   sp.webflow.page(/^\/blog\//, () => undefined);
+  sp.webflow.waitFor('.hero', (el) => {
+    void el;
+  }, { timeout: 5000, key: 'hero' });
   const off = sp.webflow.on('breakpoint', (payload) => {
     void payload.name;
     void payload.maxWidth;
   });
   off();
+  const offRender = sp.webflow.on('render', (payload) => {
+    void payload.source;
+  });
+  offRender();
 }
 // @ts-expect-error inject module is not declared in this project
 void sp.inject;

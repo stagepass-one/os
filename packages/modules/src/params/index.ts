@@ -270,12 +270,17 @@
       const wf = sp.webflow;
       if (wf && typeof wf.ready === 'function') {
         wf.ready(runAuto);
-        return;
-      }
-      if (document.readyState === 'loading') {
+      } else if (document.readyState === 'loading') {
         document.addEventListener('DOMContentLoaded', runAuto, { once: true });
       } else {
         runAuto();
+      }
+      if (wf && typeof wf.on === 'function') {
+        try {
+          wf.on('render', runFill);
+        } catch (err) {
+          report(sp, err);
+        }
       }
     }
 

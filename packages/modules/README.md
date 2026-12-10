@@ -170,6 +170,7 @@ if (sp.webflow) {
   });
   sp.webflow.page('PAGE_ID', () => { /* this Webflow page only */ });
   sp.webflow.reinit(); // after injecting CMS/list content
+  sp.webflow.waitFor('.cms-item', (el) => { /* first match, now or later */ });
   const off = sp.webflow.on('breakpoint', ({ name, maxWidth }) => { /* 991 / 767 / 479 */ });
   off();
 }
@@ -180,7 +181,9 @@ if (sp.webflow) {
 | `ready(fn, key?)` | `Webflow.push` semantics. Absent Webflow.js: `DOMContentLoaded` (or now if the document is already parsed). |
 | `reinit()` | `Webflow.destroy()` / `ready()` / `require('ix2').init()`, each guarded. |
 | `page(scope, fn, key?)` | Run only when `data-wf-page` or a path pattern matches. Empty scope is ignored. Non-string/non-RegExp scope throws. RegExp `g`/`y` have no effect. |
+| `waitFor(selector, fn, opts?)` | Run `fn(element)` once on the first match (now or via one `MutationObserver`). `opts.timeout` default 10000 ms. Invalid selector via `sp.error`. |
 | `on('breakpoint', fn)` | matchMedia bands; emits on change only; returns unsubscribe. |
+| `on('render', fn)` | After a Finsweet list render (`{ source: 'finsweet' }`); `reinit()` has already run. |
 
 The same handler or key registered twice runs once. Safe if the script is injected twice.
 

@@ -53,11 +53,18 @@ if (api.webflow) {
     api.webflow?.reinit();
   });
   api.webflow.page('PAGE_ID', () => undefined);
+  api.webflow.waitFor('.hero', (el) => {
+    void el;
+  });
   const off = api.webflow.on('breakpoint', (payload) => {
     void payload.name;
     void payload.maxWidth;
   });
   off();
+  const offRender = api.webflow.on('render', (payload) => {
+    void payload.source;
+  });
+  offRender();
 }
 if (api.params) {
   void api.params.get('utm_source');

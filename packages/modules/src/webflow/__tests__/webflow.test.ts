@@ -101,7 +101,10 @@ describe('Webflow module', () => {
   beforeEach(() => {
     document.documentElement.removeAttribute('data-wf-page');
     if (document.body) document.body.removeAttribute('data-wf-page');
+    document.body.replaceChildren();
     delete (window as any).Webflow;
+    delete (window as any).FinsweetAttributes;
+    delete (window as any).fsAttributes;
     delete (window as any).stagepass;
     delete (globalThis as any).stagepass;
     delete (window as any).sp;
@@ -113,8 +116,12 @@ describe('Webflow module', () => {
     restoreReady = undefined;
     restorePath?.();
     restorePath = undefined;
+    vi.useRealTimers();
     vi.restoreAllMocks();
     vi.resetModules();
+    delete (window as any).FinsweetAttributes;
+    delete (window as any).fsAttributes;
+    document.body.replaceChildren();
   });
 
   describe('ready()', () => {
@@ -824,6 +831,157 @@ describe('Webflow module', () => {
     });
   });
 
+  describe('waitFor()', () => {
+    it('calls fn once when .late appears 50 ms later; a second .late is ignored', async () => {
+      const sp = await loadWebflow();
+      const fn = vi.fn();
+      sp.webflow.waitFor('.late', fn);
+      expect(fn).not.toHaveBeenCalled();
+      const first = document.createElement('div');
+      first.className = 'late';
+      await new Promise((resolve) => {
+        setTimeout(() => {
+          document.body.appendChild(first);
+          resolve(undefined);
+        }, 50);
+      });
+      await vi.waitFor(() => {
+        expect(fn).toHaveBeenCalledTimes(1);
+      });
+      expect(fn).toHaveBeenCalledWith(first);
+      const second = document.createElement('div');
+      second.className = 'late';
+      document.body.appendChild(second);
+      await new Promise((resolve) => setTimeout(resolve, 30));
+      expect(fn).toHaveBeenCalledTimes(1);
+      expect(fn).toHaveBeenCalledWith(first);
+    });
+
+    it('timeout elapses without match: fn not called, observer disconnected', async () => {
+      const sp = await loadWebflow();
+      vi.useFakeTimers();
+      const disconnect = vi.spyOn(MutationObserver.prototype, 'disconnect');
+      const fn = vi.fn();
+      sp.webflow.waitFor('.never-here', fn, { timeout: 25 });
+      expect(fn).not.toHaveBeenCalled();
+      expect(disconnect).not.toHaveBeenCalled();
+      vi.advanceTimersByTime(25);
+      expect(fn).not.toHaveBeenCalled();
+      expect(disconnect).toHaveBeenCalled();
+    });
+
+    it('invalid selector goes to sp.error and does not throw', async () => {
+      const sp = await loadWebflow();
+      const fn = vi.fn();
+      expect(() => sp.webflow.waitFor('[', fn)).not.toThrow();
+      expect(fn).not.toHaveBeenCalled();
+      expect(sp.error).toHaveBeenCalled();
+    });
+
+    it('runs immediately when the element is already present', async () => {
+      const el = document.createElement('div');
+      el.className = 'ready-now';
+      document.body.appendChild(el);
+      const sp = await loadWebflow();
+      const fn = vi.fn();
+      sp.webflow.waitFor('.ready-now', fn);
+      expect(fn).toHaveBeenCalledTimes(1);
+      expect(fn).toHaveBeenCalledWith(el);
+    });
+
+    it('the same handler or key registered twice runs once', async () => {
+      const el = document.createElement('div');
+      el.className = 'once';
+      document.body.appendChild(el);
+      const sp = await loadWebflow();
+      const a = vi.fn();
+      const b = vi.fn();
+      sp.webflow.waitFor('.once', a);
+      sp.webflow.waitFor('.once', a);
+      sp.webflow.waitFor('.once', b, 'hero');
+      sp.webflow.waitFor('.missing', vi.fn(), 'hero');
+      expect(a).toHaveBeenCalledTimes(1);
+      expect(b).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  describe('Finsweet bridge', () => {
+    function installWebflowIx() {
+      const destroy = vi.fn();
+      const ready = vi.fn();
+      const init = vi.fn();
+      (window as any).Webflow = {
+        destroy,
+        ready,
+        require: (name: string) => (name === 'ix2' ? { init } : null),
+      };
+      return { destroy, ready, init };
+    }
+
+    it('v2 FinsweetAttributes list afterRender calls reinit once and emits render', async () => {
+      const queue: any[] = [];
+      (window as any).FinsweetAttributes = queue;
+      const ix = installWebflowIx();
+      const sp = await loadWebflow();
+      expect(queue).toHaveLength(1);
+      expect(queue[0][0]).toBe('list');
+      const hooks: Record<string, Function> = {};
+      const listInstance = {
+        addHook: vi.fn((name: string, fn: Function) => {
+          hooks[name] = fn;
+        }),
+      };
+      queue[0][1]([listInstance]);
+      expect(listInstance.addHook).toHaveBeenCalledWith('afterRender', expect.any(Function));
+      const render = vi.fn();
+      sp.webflow.on('render', render);
+      hooks.afterRender();
+      expect(ix.destroy).toHaveBeenCalledTimes(1);
+      expect(ix.ready).toHaveBeenCalledTimes(1);
+      expect(ix.init).toHaveBeenCalledTimes(1);
+      expect(render).toHaveBeenCalledTimes(1);
+      expect(render).toHaveBeenCalledWith({ source: 'finsweet' });
+    });
+
+    it('v1 fsAttributes cmsload renderitems calls reinit once and emits render', async () => {
+      const queue: any[] = [];
+      (window as any).fsAttributes = queue;
+      const ix = installWebflowIx();
+      const sp = await loadWebflow();
+      expect(queue).toHaveLength(1);
+      expect(queue[0][0]).toBe('cmsload');
+      const events: Record<string, Function> = {};
+      const listInstance = {
+        on: vi.fn((name: string, fn: Function) => {
+          events[name] = fn;
+        }),
+      };
+      queue[0][1]([listInstance]);
+      expect(listInstance.on).toHaveBeenCalledWith('renderitems', expect.any(Function));
+      const render = vi.fn();
+      sp.webflow.on('render', render);
+      events.renderitems();
+      expect(ix.destroy).toHaveBeenCalledTimes(1);
+      expect(ix.ready).toHaveBeenCalledTimes(1);
+      expect(ix.init).toHaveBeenCalledTimes(1);
+      expect(render).toHaveBeenCalledTimes(1);
+      expect(render).toHaveBeenCalledWith({ source: 'finsweet' });
+    });
+
+    it('does nothing when Finsweet globals are absent', async () => {
+      const add = vi.spyOn(document, 'addEventListener');
+      const winAdd = vi.spyOn(window, 'addEventListener');
+      const observe = vi.spyOn(MutationObserver.prototype, 'observe');
+      const sp = await loadWebflow();
+      expect(sp.error).not.toHaveBeenCalled();
+      expect((window as any).FinsweetAttributes).toBeUndefined();
+      expect((window as any).fsAttributes).toBeUndefined();
+      expect(observe).not.toHaveBeenCalled();
+      expect(add).not.toHaveBeenCalled();
+      expect(winAdd).not.toHaveBeenCalled();
+    });
+  });
+
   describe('never twice (script injected twice)', () => {
     it('keeps the first API object and does not re-run existing handlers', async () => {
       (window as any).Webflow = { push: (fn: () => void) => fn() };
@@ -851,6 +1009,7 @@ describe('Webflow module', () => {
       expect(typeof sp.webflow.ready).toBe('function');
       expect(typeof sp.webflow.reinit).toBe('function');
       expect(typeof sp.webflow.page).toBe('function');
+      expect(typeof sp.webflow.waitFor).toBe('function');
       expect(typeof sp.webflow.on).toBe('function');
       expect(warn).not.toHaveBeenCalledWith(
         '[Stagepass] Core loader should be loaded before the webflow module.'
