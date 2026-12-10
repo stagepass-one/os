@@ -175,3 +175,10 @@ export async function scanProjectUnpinnedCdn(opts = {}) {
 /** Chrome Local Network Access hint (public HTTPS → loopback). */
 export const CHROME_LNA_HINT =
   'Chrome may block public HTTPS pages from reaching local .sp hosts until Local Network Access is allowed for the site (site settings → Local network access).';
+
+/**
+ * Opt-out for starting a session via `?stagepass=` (#33).
+ * Printed by doctor; the default stays enabled.
+ */
+export const DISABLE_URL_PARAM_HINT =
+  'To stop anyone starting a session with ?stagepass=, set data-stagepass-disable-url-param="true" on the loader tag (or window.stagepassDisableUrlParam = true before it). Then use sp.connect(\'name.sp\') / sp.disconnect() in the console.';
