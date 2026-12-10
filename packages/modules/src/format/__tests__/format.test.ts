@@ -290,6 +290,33 @@ describe('Format module', () => {
       expect(el.textContent).toBe(new Intl.NumberFormat('en-US').format(99));
     });
 
+    it('re-runs on sp.webflow render for a newly added [data-sp-format]', async () => {
+      restoreReady = stubReadyState('loading');
+      const renderFns: Array<() => void> = [];
+      const ready = vi.fn((fn: () => void) => {
+        fn();
+      });
+      await loadFormat(
+        mockLoader({
+          webflow: {
+            ready,
+            reinit: vi.fn(),
+            on: (event: string, fn: () => void) => {
+              if (event === 'render') renderFns.push(fn);
+              return () => {};
+            },
+          },
+        })
+      );
+      expect(renderFns).toHaveLength(1);
+      const el = marked('number', '42', { 'data-sp-format-locale': 'en-US' });
+      document.body.appendChild(el);
+      expect(el.textContent).toBe('42');
+      renderFns[0]();
+      expect(el.textContent).toBe(new Intl.NumberFormat('en-US').format(42));
+      expect(el.getAttribute('data-sp-format-value')).toBe('42');
+    });
+
     it('uses sp.webflow.ready when present', async () => {
       restoreReady = stubReadyState('loading');
       const el = marked('number', '7', { 'data-sp-format-locale': 'en-US' });
