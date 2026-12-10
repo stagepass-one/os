@@ -1,7 +1,8 @@
 /**
- * Carry UTM (and related click-id) query parameters into form fields.
- * No cookies, Web Storage, IndexedDB, or network. Idempotent if the script
- * is loaded twice.
+ * Carry UTM query parameters into form fields. Click-ids (`gclid`,
+ * `fbclid`, `msclkid`) are opt-in via `track()` or
+ * `data-stagepass-params-track` on this script tag. No cookies, Web
+ * Storage, IndexedDB, or network. Idempotent if the script is loaded twice.
  */
 (function () {
   const DEFAULT = [
@@ -10,9 +11,6 @@
     'utm_campaign',
     'utm_term',
     'utm_content',
-    'gclid',
-    'fbclid',
-    'msclkid',
   ];
   const MAX = 200;
   const CTRL = /[\x00-\x1F\x7F]/g;
@@ -26,6 +24,22 @@
     if (!sp) return null;
     return sp;
   }
+
+  /** Params script: currentScript, else last tag with the opt-in attribute. */
+  function getModuleScript(): HTMLScriptElement | null {
+    try {
+      if (document.currentScript instanceof HTMLScriptElement) {
+        return document.currentScript;
+      }
+    } catch (_) {}
+    try {
+      const list = document.querySelectorAll('script[data-stagepass-params-track]');
+      return (list[list.length - 1] as HTMLScriptElement) || null;
+    } catch (_) {}
+    return null;
+  }
+
+  const moduleScript = getModuleScript();
 
   /** Loader present via public API (never read sp.vars). */
   function hasLoaderApi(sp: any): boolean {
@@ -202,6 +216,14 @@
     }
 
     sp.params = { get: lookup, all, fill, track };
+    try {
+      const raw =
+        moduleScript && moduleScript.getAttribute('data-stagepass-params-track');
+      if (raw) {
+        const parts = raw.split(/[,\s]+/);
+        for (let i = 0; i < parts.length; i++) track(parts[i]);
+      }
+    } catch (_) {}
     onReady();
     watch();
   }

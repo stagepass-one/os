@@ -52,7 +52,7 @@ Published modules **2.2.3** declares peer `@stagepass/loader` `>=2.0.0 || >=2.3.
 **Params Module** (unreleased `params.min.js`) — [full page](./modules-params.md)
 
 * CDN and npm file available from the next `@stagepass/modules` release; load as a manual script tag (no CLI flag)
-* Carry UTM / click-id query values into form fields; no device storage
+* Carry UTM query values into form fields; click-ids only via `sp.params.track` or `data-stagepass-params-track`; no device storage
 * `sp.params.get` / `all` / `fill` / `track`
 * Not included in `all.min.js`
 
