@@ -63,7 +63,7 @@ if (sp.format) {
 
 ## Auto run
 
-The module runs once when the DOM is ready: it uses `sp.webflow.ready` when that API is already present, otherwise `DOMContentLoaded` (or immediately if the document is already parsed). If `sp.webflow.reinit` is present, it is wrapped so a call after injected CMS markup also re-runs format. A `MutationObserver` then formats **added nodes** that carry `data-sp-format` (Webflow CMS lists, load-more). Auto-run errors go to `sp.error` and never escape.
+The module runs once when the DOM is ready: it uses `sp.webflow.ready` when that API is already present, otherwise `DOMContentLoaded` (or immediately if the document is already parsed). If `sp.webflow.reinit` is present, it is wrapped so a call after injected CMS markup also re-runs format. If `sp.webflow.on` is present, it also subscribes to `render` (Finsweet List Load). A `MutationObserver` then formats **added nodes** that carry `data-sp-format` (Webflow CMS lists, load-more). Auto-run errors go to `sp.error` and never escape.
 
 ## Types
 
