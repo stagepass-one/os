@@ -10,6 +10,8 @@ if (sp.params) {
   const all = sp.params.all();
   void all.utm_source;
   sp.params.track('ref');
+  sp.params.track('gclid', 'fbclid', 'msclkid');
+  void sp.params.get('gclid');
   void sp.params.fill();
   void sp.params.fill(document.body);
 }

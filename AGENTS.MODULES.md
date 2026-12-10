@@ -97,7 +97,7 @@ This profile is a **superset** and already includes the full Loader contract.
   - `sp.webflow.page(scope, fn, key?)` (`data-wf-page` id or path pattern)
   - `sp.webflow.waitFor(selector, fn, opts?)` (first match now or via one `MutationObserver`; timeout default 10000 ms)
   - Same handler or key registered twice runs once
-- Params (unreleased `params.min.js`, not in `all.min.js`; CDN/npm from the next `@stagepass/modules` release): `sp.params.get` / `all` / `fill` / `track` copy UTM query values into form fields; no device storage
+- Params (unreleased `params.min.js`, not in `all.min.js`; CDN/npm from the next `@stagepass/modules` release): `sp.params.get` / `all` / `fill` / `track` copy UTM query values into form fields; click-ids (`gclid`, `fbclid`, `msclkid`) only via `track()` or `data-stagepass-params-track`; no device storage
 - Format (unreleased `format.min.js`, not in `all.min.js`; CDN/npm from the next `@stagepass/modules` release): `sp.format.run` rewrites opt-in CMS dates, numbers and currencies with `Intl`; no device storage
 
 ## Constraints (hard limits)
