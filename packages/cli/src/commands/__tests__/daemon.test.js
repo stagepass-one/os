@@ -1,8 +1,32 @@
 import { describe, it, expect, vi } from 'vitest';
 import { createRequire } from 'node:module';
-import { daemon, isPermanentDaemonFailure, runNonInteractiveCertsCheck } from '../daemon.js';
+import {
+  daemon,
+  isPermanentDaemonFailure,
+  runNonInteractiveCertsCheck,
+  runCaddyForeground,
+} from '../daemon.js';
 
 const CLI_VERSION = createRequire(import.meta.url)('../../../package.json').version;
+
+/** Collect writes without sending Caddy stand-in output to the vitest worker stdio. */
+function sink() {
+  const chunks = [];
+  return {
+    write(chunk) {
+      chunks.push(Buffer.isBuffer(chunk) ? chunk.toString('utf8') : String(chunk));
+      return true;
+    },
+    text() {
+      return chunks.join('');
+    },
+  };
+}
+
+/** @param {string} message */
+function failScript(message) {
+  return `process.stderr.write(${JSON.stringify(`${message}\n`)}); process.exit(1);`;
+}
 
 describe('daemon', () => {
   it('classifies bind failures as permanent', () => {
@@ -65,6 +89,100 @@ describe('daemon', () => {
     expect(certCalls[0].skipHandshake).toBe(true);
     expect(logs.some((l) => /bind|EADDRINUSE|Port 443/i.test(l))).toBe(true);
     expect(logs.some((l) => /certs tls /i.test(l))).toBe(false);
+  });
+
+  it('runCaddyForeground attaches piped stderr to Command failed (inherit leaves stderr empty) (#241)', async () => {
+    const stderr = sink();
+    await expect(
+      runCaddyForeground(
+        process.execPath,
+        ['-e', failScript('listen tcp :443: bind: address already in use')],
+        { stdout: sink(), stderr }
+      )
+    ).rejects.toMatchObject({
+      message: expect.stringMatching(/^Command failed:/),
+      stderr: expect.stringMatching(/address already in use/),
+    });
+    expect(stderr.text()).toMatch(/address already in use/);
+  });
+
+  it('exits 0 on bind failure when exec rejection has empty stderr (stdio inherit) (#241)', async () => {
+    const logs = [];
+    const stderr = sink();
+    const code = await daemon({
+      caddyfilePath: '/tmp/Caddyfile',
+      projectsPath: '/tmp/projects.json',
+      logsDir: '/tmp/stagepass-logs-test',
+      pathExists: async (p) => p === '/tmp/Caddyfile',
+      log: (msg) => logs.push(msg),
+      notify: async () => {},
+      ensurePhpFpm: async () => ({ ok: true, action: 'start' }),
+      exec: async () => ({ stdout: '', stderr: '', code: 0 }),
+      runForeground: () =>
+        runCaddyForeground(
+          process.execPath,
+          ['-e', failScript('listen tcp :443: bind: address already in use')],
+          { stdout: sink(), stderr }
+        ),
+    });
+    expect(code).toBe(0);
+    expect(logs.some((l) => /Port 443 bind\/listen failed/i.test(l))).toBe(true);
+    expect(stderr.text()).toMatch(/address already in use/);
+  });
+
+  it('exits 0 on other permanent Caddy startup failures from piped stderr', async () => {
+    const logs = [];
+    const stderr = sink();
+    const code = await daemon({
+      caddyfilePath: '/tmp/Caddyfile',
+      projectsPath: '/tmp/projects.json',
+      logsDir: '/tmp/stagepass-logs-test',
+      pathExists: async (p) => p === '/tmp/Caddyfile',
+      log: (msg) => logs.push(msg),
+      notify: async () => {},
+      ensurePhpFpm: async () => ({ ok: true, action: 'start' }),
+      exec: async () => ({ stdout: '', stderr: '', code: 0 }),
+      runForeground: () =>
+        runCaddyForeground(process.execPath, ['-e', failScript('listen tcp :443: bind: permission denied')], {
+          stdout: sink(),
+          stderr,
+        }),
+    });
+    expect(code).toBe(0);
+    expect(logs.some((l) => /Port 443 bind\/listen failed/i.test(l))).toBe(true);
+    expect(stderr.text()).toMatch(/permission denied/);
+  });
+
+  it('exits 1 when piped Caddy fails without bind/permission text so KeepAlive can retry', async () => {
+    const code = await daemon({
+      caddyfilePath: '/tmp/Caddyfile',
+      projectsPath: '/tmp/projects.json',
+      logsDir: '/tmp/stagepass-logs-test',
+      pathExists: async (p) => p === '/tmp/Caddyfile',
+      log: () => {},
+      notify: async () => {},
+      ensurePhpFpm: async () => ({ ok: true, action: 'start' }),
+      exec: async () => ({ stdout: '', stderr: '', code: 0 }),
+      runForeground: () =>
+        runCaddyForeground(process.execPath, ['-e', failScript('caddy panicked unexpectedly')], {
+          stdout: sink(),
+          stderr: sink(),
+        }),
+    });
+    expect(code).toBe(1);
+  });
+
+  it('runCaddyForeground tees Caddy stdout to the daemon log stream (#241)', async () => {
+    const stdout = sink();
+    await expect(
+      runCaddyForeground(process.execPath, ['-e', 'process.stdout.write("caddy console log\\n"); process.exit(1);'], {
+        stdout,
+        stderr: sink(),
+      })
+    ).rejects.toMatchObject({
+      message: expect.stringMatching(/^Command failed:/),
+    });
+    expect(stdout.text()).toMatch(/caddy console log/);
   });
 
   it('runs non-interactive certs check on start (no TLS, no sudo, no prompt)', async () => {
