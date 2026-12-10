@@ -38,6 +38,7 @@ import {
 import {
   formatModules,
   isStagepassModulesTypeEntry,
+  MODULES_SITE_HINT,
   normalizeModulesList,
   typesForModules,
 } from './project-modules.js';
@@ -293,7 +294,7 @@ export async function resolveUpgradeModules(input, deps) {
   }
   for (let attempt = 0; attempt < 3; attempt++) {
     const answer = await deps.ask(
-      'Modules your Webflow site loads (none | all | inject,cookies,maintenance)',
+      `Modules your Webflow site loads (${MODULES_SITE_HINT})`,
       candidate ? formatModules(candidate) : 'none'
     );
     const parsed = normalizeModulesList(answer);

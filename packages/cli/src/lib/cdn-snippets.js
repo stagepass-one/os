@@ -15,6 +15,9 @@ export const RECOMMENDED_CDN_SNIPPETS = Object.freeze([
   stagepassPackageUrl('modules', pins.modulesPin, 'cookies.min.js'),
   stagepassPackageUrl('modules', pins.modulesPin, 'maintenance.min.js'),
   stagepassPackageUrl('modules', pins.modulesPin, 'all.min.js'),
+  stagepassPackageUrl('modules', pins.modulesPin, 'webflow.min.js'),
+  stagepassPackageUrl('modules', pins.modulesPin, 'params.min.js'),
+  stagepassPackageUrl('modules', pins.modulesPin, 'format.min.js'),
 ]);
 
 /**

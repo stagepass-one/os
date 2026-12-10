@@ -79,7 +79,7 @@ Scaffold a lean Webflow project (TypeScript + SCSS by default). Flags for every 
 | `--styles scss\|css` | Styles (default: `scss`) |
 | `--modules` / `--no-modules` | Include `@stagepass/modules` (npm, types) |
 | `--site <host>` | Live Webflow site to detect loaded modules from (https); also sets `origin` in `stagepass.json`. Must match `--staging` when both are set. |
-| `--site-modules <list>` | Modules the site loads: `none`, `all`, or `inject,cookies,maintenance` |
+| `--site-modules <list>` | Modules the site loads: `none`, `all`, or `inject,cookies,maintenance,webflow,params,format`. `all` is the frozen `all.min.js` bundle (inject, cookies, maintenance) and may be combined with the extra ids (`all,webflow`). Extra ids need `@stagepass/modules` 2.3.0. |
 | `--staging <domain>` | Staging hostname written to `stagepass.json` as `origin` (wizard suggests `<name>.webflow.io`). Pasted `http(s)://` URLs are normalised to the hostname. |
 | `--production <domain>` | Optional production hostname written to `stagepass.json`. Pasted URLs are normalised the same way. A concrete host also fills footer snippet `data-src` / `data-href`. Skipping production prints a short `stagepass link --origin` hint. |
 | `--cdn stagepass\|jsdelivr` | CDN for Webflow snippets, stored as `cdn` in `stagepass.json`. Default `stagepass` (major alias `@2` on `cdn.stagepass.one`). The wizard does not ask; pass `--cdn jsdelivr` to opt in. Upgrade reads the stored value. |
@@ -137,7 +137,7 @@ The document root is the folder that contains `api/`. Caddy sets `root *` to the
 
 * `--dry-run`: show changes without writing any file
 * `--site <host>`: live Webflow site to detect loaded modules from (https)
-* `--site-modules <list>`: modules the site loads (`none`, `all`, or `inject,cookies,maintenance`)
+* `--site-modules <list>`: modules the site loads (`none`, `all`, or `inject,cookies,maintenance,webflow,params,format`). Extra ids (`webflow`, `params`, `format`) need `@stagepass/modules` 2.3.0.
 * `--skip-site`: do not fetch the live site
 * `-y, --yes`: non-interactive; accept detected or existing modules, replace an unmodified `scripts/build.mjs`, and replace a hand-edited `AGENTS.stagepass.md`. Required for those replacements when there is no TTY.
 * `--target <version>`: docs often say `--version`; the CLI rewrites that to `--target` so it does not collide with `stagepass --version`

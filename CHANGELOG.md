@@ -13,6 +13,7 @@ Packages are versioned independently: `@stagepass/cli`, `@stagepass/loader`, `@s
 
 ### `@stagepass/cli`
 
+- CLI support for modules `webflow`, `params` and `format` (`--site-modules`, snippets, types, AI guide). Combinations such as `all,webflow` stay as `["all","webflow"]`. Declaring an extra id requires resolvable or installed `@stagepass/modules` 2.3.0 (`2.3.0-beta.1` counts; `compareSemver` ignores the prerelease suffix). Below that, `stagepass new` / `stagepass upgrade` fail with "needs @stagepass/modules 2.3.0, not published yet" and print no snippet line. `all.min.js` is unchanged (inject, cookies, maintenance) (#232).
 - Dependencies: `@inquirer/prompts` 8.8.2, chalk 5.6.2, commander 14.0.3, execa 9.6.1, ora 9.4.1, vitest 5.1.2. The next majors of those packages require Node 22+ (`@inquirer/prompts` 9 requires 22.22.2) and would break `engines.node` `>=20.17.0` (#8).
 - `stagepass start` offers `certs renew --root` (double confirmation; CA folder moved to a backup, never deleted) when the local CA is broken (#8).
 - Internal: drop unused `exact: true` on `buildWebflowSnippets` / `defaultSnippetPins`. Default snippets stay on the major alias `@2`; exact pins remain documented for hand-edited embeds (#177).
