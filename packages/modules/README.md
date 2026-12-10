@@ -226,9 +226,9 @@ if (sp.format) {
 
 | Method | Description |
 | :--- | :--- |
-| `run(root?)` | Rewrite `[data-sp-format]` dates, numbers and currencies; returns count. `textContent` only. |
+| `run(root?)` | Rewrite `[data-sp-format]` dates, numbers, currencies and year; returns count. `textContent` only. |
 
-Opt-in with `data-sp-format="date|number|currency"`. Currency needs `data-sp-format-currency`. Locale: `data-sp-format-locale`, else `lang`, else `navigator.language`. Stores the raw value in `data-sp-format-value` and never formats twice. Parse failures leave the node untouched.
+Opt-in with `data-sp-format="date|number|currency|year"`. Currency needs `data-sp-format-currency`. `year` writes the current four-digit year (`useGrouping: false`); optional `data-sp-format-year-from`. Locale: `data-sp-format-locale`, else `lang`, else `navigator.language`. Stores the raw value in `data-sp-format-value` and never formats twice. Parse failures leave the node untouched.
 
 ## Types
 

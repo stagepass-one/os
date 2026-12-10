@@ -14,14 +14,17 @@ import { stdin as input, stdout as output } from 'node:process';
 import { SNIPPET_LOADER_VERSION } from '../lib/cdn-base.js';
 import {
   PACKAGES_MAJOR_RANGE,
+  allowNewModules,
   fetchPublished,
   installedHasPerModuleTypes,
+  installedModulesVersion,
   maxSatisfying,
   rangeHasPerModuleTypes,
   resolveSnippetLoaderVersion,
   satisfiesSimple,
 } from '../lib/registry.js';
 import { detectSite, normalizeSiteUrl } from '../lib/site-detect.js';
+import { declaresNewModules } from '../lib/project-modules.js';
 import {
   applyProjectSync,
   cdnFromStagepassConfig,
@@ -392,6 +395,28 @@ export async function upgrade(options = {}, deps = {}) {
     );
     perModuleTypes =
       fromRegistry != null ? fromRegistry : (await installedHasPerModuleTypes(cwd, fse)) === true;
+  }
+
+  // webflow / params / format need @stagepass/modules 2.3.0. Fail before
+  // writing files or printing a modules@2/<id>.min.js snippet line.
+  if (declaresNewModules(resolved.modules)) {
+    let modulesPub = published['@stagepass/modules'];
+    if (modulesPub === undefined) {
+      const lookup =
+        deps.fetchPublished ||
+        ((name) => fetchPublished(name, { exec: deps.exec || defaultExec }));
+      modulesPub = await lookup('@stagepass/modules');
+      published['@stagepass/modules'] = modulesPub;
+    }
+    const allowed = allowNewModules(resolved.modules, {
+      publishedVersions: modulesPub ? modulesPub.versions : null,
+      installedVersion: await installedModulesVersion(cwd, fse),
+      range: modulesSpec ? String(modulesSpec) : PACKAGES_MAJOR_RANGE,
+    });
+    if (!allowed.ok) {
+      log(chalk.red(allowed.error));
+      return 1;
+    }
   }
 
   // One sanitized pin and one CDN for the guide and the printed snippets.

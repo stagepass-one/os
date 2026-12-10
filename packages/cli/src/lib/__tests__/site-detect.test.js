@@ -183,6 +183,14 @@ describe('parseStagepassScripts (Stagepass CDN)', () => {
     expect(r.modules).toEqual([{ id: 'all', version: '2', cdn: 'stagepass' }]);
   });
 
+  it('detects format.min.js as the format module', () => {
+    const r = parseStagepassScripts(
+      '<script src="https://cdn.stagepass.one/modules@2/format.min.js"></script>'
+    );
+    expect(r.modules).toEqual([{ id: 'format', version: '2', cdn: 'stagepass' }]);
+    expect(detectedModulesList(r)).toEqual(['format']);
+  });
+
   it('still recognises jsDelivr and unpkg alongside the Stagepass CDN', () => {
     const r = parseStagepassScripts(`
 <script src="https://cdn.stagepass.one/loader@2.5.0/loader.min.js"></script>
