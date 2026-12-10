@@ -10,7 +10,7 @@
 import fs from 'fs-extra';
 import path from 'node:path';
 import { defaultExec } from './exec.js';
-import { MODULE_IDS } from './project-modules.js';
+import { MODULE_IDS, NEW_MODULE_IDS, declaresNewModules } from './project-modules.js';
 import { SNIPPET_LOADER_VERSION } from './cdn-base.js';
 
 /** Major range used for new npm dependencies (matches the 2.x line used in CDN pins). */
@@ -18,6 +18,16 @@ export const PACKAGES_MAJOR_RANGE = '^2';
 
 /** First @stagepass/modules release with per-module type entry points. */
 export const PER_MODULE_TYPES_SINCE = '2.2.0';
+
+/**
+ * First @stagepass/modules release that ships webflow / params / format.
+ * The CLI must not emit `modules@2/<id>.min.js` for those ids before this.
+ */
+export const NEW_MODULES_SINCE = '2.3.0';
+
+/** Message when a new module id is declared but @stagepass/modules is below 2.3.0. */
+export const NEW_MODULES_UNAVAILABLE =
+  'needs @stagepass/modules 2.3.0, not published yet';
 
 const SEMVER_RE = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-([0-9A-Za-z.-]+))?$/;
 const PKG_NAME_RE = /^@stagepass\/[a-z0-9][a-z0-9._-]*$/;
@@ -153,6 +163,74 @@ export function rangeHasPerModuleTypes(versions, range) {
   const best = maxSatisfying(versions, range);
   if (!best) return false;
   return compareSemver(best, PER_MODULE_TYPES_SINCE) >= 0;
+}
+
+/**
+ * Whether a version includes webflow / params / format.
+ * Prereleases with the same major.minor.patch as {@link NEW_MODULES_SINCE}
+ * (for example `2.3.0-beta.1`) count as meeting the gate: {@link compareSemver}
+ * ignores the prerelease suffix. {@link satisfiesSimple} would reject them.
+ *
+ * @param {string} version
+ * @returns {boolean}
+ */
+export function versionHasNewModules(version) {
+  if (!parseSemver(version)) return false;
+  return compareSemver(version, NEW_MODULES_SINCE) >= 0;
+}
+
+/**
+ * Whether the @stagepass/modules version a range resolves to ships
+ * webflow / params / format. Uses the highest stable match (prereleases
+ * are ignored by {@link maxSatisfying}); see {@link versionHasNewModules}
+ * for the version-level prerelease rule.
+ * @param {string[] | null | undefined} versions published versions
+ * @param {string} range
+ * @returns {boolean | null} null when unknown (no registry data)
+ */
+export function rangeHasNewModules(versions, range) {
+  if (!versions) return null;
+  const best = maxSatisfying(versions, range);
+  if (!best) return false;
+  return versionHasNewModules(best);
+}
+
+/**
+ * Installed @stagepass/modules version when the package.json is readable.
+ * @param {string} cwd
+ * @param {typeof fs} [fse]
+ * @returns {Promise<string | null>}
+ */
+export async function installedModulesVersion(cwd, fse = fs) {
+  const file = path.join(cwd, 'node_modules', '@stagepass', 'modules', 'package.json');
+  try {
+    if (!(await fse.pathExists(file))) return null;
+    const pkg = await fse.readJson(file);
+    const version = typeof pkg?.version === 'string' ? pkg.version : '';
+    return parseSemver(version) ? version : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Whether declaring webflow / params / format is allowed for this
+ * resolvable or installed @stagepass/modules.
+ *
+ * @param {string[]} modules normalized declared list
+ * @param {{ publishedVersions?: string[] | null, installedVersion?: string | null, range?: string }} [info]
+ * @returns {{ ok: true } | { ok: false, error: string }}
+ */
+export function allowNewModules(modules, info = {}) {
+  if (!declaresNewModules(modules)) return { ok: true };
+  const ids = NEW_MODULE_IDS.filter((id) => modules.includes(id));
+  if (info.installedVersion && versionHasNewModules(info.installedVersion)) {
+    return { ok: true };
+  }
+  if (rangeHasNewModules(info.publishedVersions, info.range || PACKAGES_MAJOR_RANGE) === true) {
+    return { ok: true };
+  }
+  return { ok: false, error: `${ids.join(', ')} ${NEW_MODULES_UNAVAILABLE}` };
 }
 
 /**

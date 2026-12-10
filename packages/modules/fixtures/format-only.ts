@@ -2,7 +2,8 @@
 /// <reference path="../../loader/global.d.ts" />
 
 /**
- * Per-module entry: only the format module is declared.
+ * Per-module entry: only the format module is declared (`date` / `number` /
+ * `currency` / `year` via `sp.format.run`).
  * Run: tsc --noEmit -p fixtures/tsconfig.format.json
  */
 if (sp.format) {

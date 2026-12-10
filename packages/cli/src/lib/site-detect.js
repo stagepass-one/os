@@ -26,7 +26,7 @@ const STAGEPASS_CDN_RE =
 const STAGEPASS_OWN_CDN_RE =
   /^(?:https?:)?\/\/cdn\.stagepass\.one\/(loader|modules)(?:@([0-9A-Za-z.^~_-]+))?(?:\/([a-z]+)(?:\.min)?\.js)?\/?(?:[?#].*)?$/i;
 // Self-hosted build filenames (need Stagepass path or data-* hint).
-const STAGEPASS_FILE_RE = /(?:^|\/)(loader|inject|cookies|maintenance|all)(?:\.min)?\.js$/i;
+const STAGEPASS_FILE_RE = /(?:^|\/)(loader|inject|cookies|maintenance|all|webflow|params|format)(?:\.min)?\.js$/i;
 // `…/stagepass/…` always; `…/@stagepass/…` only for relative src (blocks foreign-host spoofs).
 const STAGEPASS_PATH_HINT_RE = /(?:^|\/)(stagepass\/|@stagepass(?:\/|$))/i;
 const DATA_STAGEPASS_ATTR_RE = /\sdata-stagepass(?:-[a-z0-9-]+)?\s*=/i;

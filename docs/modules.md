@@ -61,7 +61,7 @@ Published modules **2.2.3** declares peer `@stagepass/loader` `>=2.0.0 || >=2.3.
 **Format Module** (unreleased `format.min.js`) — [full page](./modules-format.md)
 
 * CDN and npm file available from the next `@stagepass/modules` release; load as a manual script tag (no CLI flag)
-* CMS dates, numbers and currencies in the visitor locale (`Intl`); no device storage
+* CMS dates, numbers, currencies and the current year in the visitor locale (`Intl`); no device storage
 * `sp.format.run`
 * Not included in `all.min.js`
 

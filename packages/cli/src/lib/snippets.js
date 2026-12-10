@@ -278,7 +278,8 @@ export function buildWebflowSnippets(options = {}) {
 
 /**
  * Head snippet for the loader and the declared modules. Used by `stagepass start`.
- * `all` expands to inject, cookies, maintenance, in that order. An empty list is the loader only.
+ * `all` expands to inject, cookies, maintenance, then any extra declared ids
+ * (`webflow`, `params`, `format`). An empty list is the loader only.
  * @param {object} [options]
  * @param {string} [options.version]
  * @param {string[]} [options.moduleList] Declared modules (`[]` when none)

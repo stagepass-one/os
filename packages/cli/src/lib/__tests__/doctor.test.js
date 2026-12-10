@@ -93,6 +93,9 @@ broken.sp {
       'https://cdn.stagepass.one/modules@2/cookies.min.js',
       'https://cdn.stagepass.one/modules@2/maintenance.min.js',
       'https://cdn.stagepass.one/modules@2/all.min.js',
+      'https://cdn.stagepass.one/modules@2/webflow.min.js',
+      'https://cdn.stagepass.one/modules@2/params.min.js',
+      'https://cdn.stagepass.one/modules@2/format.min.js',
     ]);
     for (const url of RECOMMENDED_CDN_SNIPPETS) {
       expect(url).toMatch(/^https:\/\/cdn\.stagepass\.one\//);

@@ -867,6 +867,41 @@ describe('new: dependency ranges and types vs. published versions', () => {
     expect(ts.compilerOptions.types).toEqual(['@stagepass/loader', '@stagepass/modules']);
   });
 
+  it('--site-modules webflow fails when @stagepass/modules 2.3.0 is not published', async () => {
+    const { code, logs, dir } = await run(
+      'wf-old',
+      { siteModules: 'webflow' },
+      {
+        fetchPublished: async () => ({
+          distTags: { latest: '2.2.3' },
+          versions: ['2.2.3'],
+        }),
+      }
+    );
+    expect(code).toBe(1);
+    expect(logs.join('\n')).toMatch(/needs @stagepass\/modules 2.3.0, not published yet/);
+    expect(logs.join('\n')).not.toContain('webflow.min.js');
+    expect(await fs.pathExists(path.join(dir, 'stagepass.json'))).toBe(false);
+  });
+
+  it('--site-modules webflow writes modules and types when 2.3.0 is published', async () => {
+    const { code, dir } = await run(
+      'wf-new',
+      { siteModules: 'webflow' },
+      {
+        fetchPublished: async () => ({
+          distTags: { latest: '2.3.0' },
+          versions: ['2.2.3', '2.3.0'],
+        }),
+      }
+    );
+    expect(code).toBe(0);
+    const sp = await fs.readJson(path.join(dir, 'stagepass.json'));
+    expect(sp.modules).toEqual(['webflow']);
+    const ts = await fs.readJson(path.join(dir, 'tsconfig.json'));
+    expect(ts.compilerOptions.types).toEqual(['@stagepass/loader', '@stagepass/modules/webflow']);
+  });
+
   it('does not query @stagepass/modules for none or all', async () => {
     // The loader lookup for the snippet version is expected (AC-14); the
     // per-module types lookup of @stagepass/modules is not needed here.
