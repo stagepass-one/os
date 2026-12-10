@@ -31,7 +31,7 @@ const STAGEPASS_FILE_RE = /(?:^|\/)(loader|inject|cookies|maintenance|all|webflo
 const STAGEPASS_PATH_HINT_RE = /(?:^|\/)(stagepass\/|@stagepass(?:\/|$))/i;
 const DATA_STAGEPASS_ATTR_RE = /\sdata-stagepass(?:-[a-z0-9-]+)?\s*=/i;
 const LOADER_CONFIG_ATTR_RE =
-  /\sdata-stagepass-(?:version|session-hours|mute-console|cachebust|staging-hosts|alias|live-src|flag-base)\s*=/i;
+  /\sdata-stagepass-(?:version|session-hours|mute-console|cachebust|staging-hosts|alias|live-src|flag-base|disable-url-param)\s*=/i;
 const VERSION_ATTR_RE = /\sdata-stagepass-version\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'>]+))/i;
 const SAFE_VERSION_RE = /^[0-9A-Za-z][0-9A-Za-z.^~_-]*$/;
 

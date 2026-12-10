@@ -25,6 +25,9 @@ describe('buildGuideBody', () => {
     expect(body).toContain('modules: none');
     expect(body).toContain('sp.vars');
     expect(body).toContain('sp.on(');
+    expect(body).toContain('sp.connect(domain)');
+    expect(body).toContain('sp.disconnect()');
+    expect(body).toContain('data-stagepass-disable-url-param="true"');
     expect(body).toMatch(/Never call `sp\.<module>`/);
     for (const id of ['inject', 'cookies', 'maintenance', 'webflow', 'params', 'format']) {
       expect(body).toContain(`\`sp.${id}\`: not available; enable by`);

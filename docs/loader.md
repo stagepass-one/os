@@ -124,6 +124,8 @@ sp.disconnect()
 
 Input is validated the same way as the URL parameter. Non-strings and invalid domains log a warning, return `false`, and change nothing. On success the page reloads so swapping matches a URL-parameter session. If `localStorage.setItem` throws (quota, private mode), `sp.connect` returns `false` and does not reload; the session is not started. `?stagepass=` uses the same write path.
 
+`stagepass doctor` prints a hint for this opt-out and the console API.
+
 ### Dev flag
 
 While a session is active, a small pass-icon pill appears fixed in the top-right corner. Visitors without a session never see it and never download its code.
