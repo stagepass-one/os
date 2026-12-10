@@ -204,6 +204,13 @@
           runAll();
         };
       }
+      if (wf && typeof wf.on === 'function') {
+        try {
+          wf.on('render', runAll);
+        } catch (err) {
+          report(sp, err);
+        }
+      }
     }
 
     function watch(): void {

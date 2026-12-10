@@ -74,6 +74,33 @@ off();
 
 Unknown event names are ignored. The same handler registered twice runs once. Listener errors do not break other listeners. Known limitation: watching uses `addEventListener` only (no `addListener` fallback for Safari &lt; 14) and matchMedia listeners are not removed.
 
+`sp.webflow.on('render', fn)` runs after a Finsweet List Load (v2) or CMS Load (v1) render. The payload is `{ source: 'finsweet' }`. `reinit()` has already run. Format and params subscribe to this event when the webflow module is present, so newly rendered items are formatted and forms are filled. Without Finsweet the event is never emitted.
+
+```js
+const offRender = sp.webflow.on('render', ({ source }) => {
+  // source === 'finsweet'
+});
+offRender();
+```
+
+## Wait for an element
+
+`sp.webflow.waitFor(selector, fn, opts?)` runs `fn(element)` once with the first match:
+
+* Immediately when the node is already in the document
+* Otherwise via one `MutationObserver` on `document.documentElement` (`childList`, `subtree`)
+
+The observer disconnects on match or timeout (`opts.timeout` in ms, default **10000**). The same function or `key` registered twice runs once. An invalid selector is reported via `sp.error` and does not throw.
+
+```js
+if (sp.webflow) {
+  sp.webflow.waitFor('.cms-item', (el) => {
+    el.classList.add('is-ready');
+  });
+  sp.webflow.waitFor('#modal', onModal, { timeout: 5000, key: 'modal' });
+}
+```
+
 ## Page scope
 
 `sp.webflow.page(scope, fn, key?)` runs `fn` only when the current page matches `scope`. It does not wait for Webflow.js.
@@ -97,6 +124,20 @@ sp.webflow.page('/blog/*', () => {
   // any path under /blog/
 });
 ```
+
+## Finsweet List Load
+
+If `window.FinsweetAttributes` (Attributes v2) or `window.fsAttributes` (v1) exists or is assigned later, the module pushes a callback for `list` (v2) or `cmsload` (v1). After each list render it calls `reinit()` and emits `on('render')` with `{ source: 'finsweet' }`.
+
+No Finsweet code is bundled. Sites without Finsweet are unchanged (no queue is created, no listeners are added). Finsweet’s `push` / `addHook` / `on` APIs are **third party**; this bridge only calls them when those globals are already on the page.
+
+```js
+// v2 (Finsweet Attributes): window.FinsweetAttributes.push(['list', …])
+// v1 (CMS Load): window.fsAttributes.push(['cmsload', …])
+// After render: sp.webflow.reinit() + sp.webflow.on('render')
+```
+
+Rebuilding Finsweet features (filter, load more, modals) is out of scope.
 
 ## Types
 

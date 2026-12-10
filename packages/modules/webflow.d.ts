@@ -18,6 +18,19 @@ export interface StagepassWebflowBreakpointPayload {
   maxWidth: number | null;
 }
 
+/** Payload for `sp.webflow.on('render', fn)`. Emitted after a Finsweet list render. */
+export interface StagepassWebflowRenderPayload {
+  source: 'finsweet';
+}
+
+/** Options for `sp.webflow.waitFor(selector, fn, opts?)`. */
+export interface StagepassWebflowWaitForOptions {
+  /** Milliseconds to wait before giving up. Default 10000. */
+  timeout?: number;
+  /** Claim key; the same key registered twice runs once. */
+  key?: string;
+}
+
 export interface StagepassWebflowAPI {
   /**
    * Run `fn` when Webflow.js is ready (`Webflow.push` semantics).
@@ -47,14 +60,33 @@ export interface StagepassWebflowAPI {
    */
   page: (scope: string | RegExp, fn: () => void, key?: string) => void;
   /**
-   * Subscribe to Webflow breakpoint changes (matchMedia; 991 / 767 / 479).
-   * Emits on change only (not on subscribe). Unknown events are ignored.
-   * Returns unsubscribe. Listener errors do not break other listeners.
+   * Run `fn(element)` once with the first match for `selector`.
+   * Runs immediately when the node is already in the document; otherwise one
+   * `MutationObserver` on `document.documentElement` (`childList`, `subtree`)
+   * waits until it appears. Disconnects on match or timeout (default 10000 ms).
+   * The same function or `key` registered twice runs once. An invalid selector
+   * is reported via `sp.error` and does not throw.
    */
-  on: (
-    event: 'breakpoint',
-    fn: (payload: StagepassWebflowBreakpointPayload) => void
-  ) => () => void;
+  waitFor: (
+    selector: string,
+    fn: (element: Element) => void,
+    opts?: StagepassWebflowWaitForOptions
+  ) => void;
+  /**
+   * Subscribe to Webflow breakpoint changes (matchMedia; 991 / 767 / 479) or to
+   * a Finsweet list render (`{ source: 'finsweet' }`).
+   * `breakpoint` emits on change only (not on subscribe). `render` emits after
+   * each Finsweet List Load / CMS Load render (and `reinit()` has already run).
+   * Unknown events are ignored. Returns unsubscribe. Listener errors do not
+   * break other listeners.
+   */
+  on: {
+    (
+      event: 'breakpoint',
+      fn: (payload: StagepassWebflowBreakpointPayload) => void
+    ): () => void;
+    (event: 'render', fn: (payload: StagepassWebflowRenderPayload) => void): () => void;
+  };
 }
 
 declare module '@stagepass/loader' {
@@ -65,6 +97,7 @@ declare module '@stagepass/loader' {
      * if (sp.webflow) {
      *   sp.webflow.ready(() => { ... });
      *   sp.webflow.page('PAGE_ID', () => { ... });
+     *   sp.webflow.waitFor('.hero', (el) => { ... });
      * }
      */
     webflow?: StagepassWebflowAPI;

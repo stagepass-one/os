@@ -56,10 +56,17 @@ if (sp.webflow) {
   sp.webflow.ready(() => undefined);
   sp.webflow.reinit();
   sp.webflow.page('/about', () => undefined);
+  sp.webflow.waitFor('.hero', (el) => {
+    void el;
+  }, { timeout: 1000, key: 'hero' });
   const off = sp.webflow.on('breakpoint', (payload) => {
     void payload.name;
   });
   off();
+  const offRender = sp.webflow.on('render', (payload) => {
+    void payload.source;
+  });
+  offRender();
   // @ts-expect-error ready expects a function
   sp.webflow.ready(5);
 }

@@ -66,7 +66,7 @@ if (sp.params) {
 
 ## Auto fill
 
-The module fills once when the DOM is ready: it uses `sp.webflow.ready` when that API is already present, otherwise `DOMContentLoaded` (or immediately if the document is already parsed). A `MutationObserver` then fills **added `form` elements** (Webflow CMS lists, popups). Auto-fill errors go to `sp.error` and never escape.
+The module fills once when the DOM is ready: it uses `sp.webflow.ready` when that API is already present, otherwise `DOMContentLoaded` (or immediately if the document is already parsed). If `sp.webflow.on` is present, it also subscribes to `render` (Finsweet List Load) so newly rendered forms are filled. A `MutationObserver` then fills **added `form` elements** (Webflow CMS lists, popups). Auto-fill errors go to `sp.error` and never escape.
 
 ## Types
 

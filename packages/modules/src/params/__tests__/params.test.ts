@@ -295,6 +295,34 @@ describe('Params module', () => {
       expect(el.value).toBe('google');
     });
 
+    it('fills a newly added form on sp.webflow render', async () => {
+      restoreQuery = stubQuery('?utm_source=google');
+      restoreReady = stubReadyState('loading');
+      const renderFns: Array<() => void> = [];
+      const ready = vi.fn((fn: () => void) => {
+        fn();
+      });
+      await loadParams(
+        mockLoader({
+          webflow: {
+            ready,
+            on: (event: string, fn: () => void) => {
+              if (event === 'render') renderFns.push(fn);
+              return () => {};
+            },
+          },
+        })
+      );
+      expect(renderFns).toHaveLength(1);
+      const form = document.createElement('form');
+      const el = input({ name: 'utm_source', type: 'hidden' });
+      form.appendChild(el);
+      document.body.appendChild(form);
+      expect(el.value).toBe('');
+      renderFns[0]();
+      expect(el.value).toBe('google');
+    });
+
     it('fills a form added later via MutationObserver', async () => {
       restoreQuery = stubQuery('?utm_source=google');
       restoreReady = stubReadyState('loading');
