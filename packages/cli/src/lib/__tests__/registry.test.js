@@ -8,9 +8,12 @@ import {
   fetchPublished,
   installedHasPerModuleTypes,
   maxSatisfying,
+  NEW_MODULES_SINCE,
+  rangeHasNewModules,
   rangeHasPerModuleTypes,
   resolveSnippetLoaderVersion,
   satisfiesSimple,
+  versionHasNewModules,
 } from '../registry.js';
 import { SNIPPET_LOADER_VERSION } from '../cdn-base.js';
 
@@ -71,6 +74,19 @@ describe('registry helpers', () => {
         '^2'
       )
     ).toBe('2.3.4');
+  });
+
+  it('versionHasNewModules is false for 2.2.3 and true for 2.3.0 and 2.3.0-beta.1', () => {
+    expect(NEW_MODULES_SINCE).toBe('2.3.0');
+    expect(versionHasNewModules('2.2.3')).toBe(false);
+    expect(versionHasNewModules('2.3.0')).toBe(true);
+    // Prereleases of 2.3.0 count: compareSemver ignores the pre suffix.
+    // satisfiesSimple would reject 2.3.0-beta.1 (prereleases never match).
+    expect(versionHasNewModules('2.3.0-beta.1')).toBe(true);
+    expect(satisfiesSimple('2.3.0-beta.1', '2.3.0')).toBe(false);
+    expect(rangeHasNewModules(['2.2.3'], '^2')).toBe(false);
+    expect(rangeHasNewModules(['2.2.3', '2.3.0'], '^2')).toBe(true);
+    expect(rangeHasNewModules(null, '^2')).toBeNull();
   });
 
   it('rangeHasPerModuleTypes needs a published modules >= 2.2.0 in range', () => {

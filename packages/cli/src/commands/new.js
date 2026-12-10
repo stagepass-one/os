@@ -21,11 +21,17 @@ import {
 } from '../lib/snippets.js';
 
 import { SNIPPET_LOADER_VERSION, normalizeCdnChoice } from '../lib/cdn-base.js';
-import { formatModules, normalizeModulesList } from '../lib/project-modules.js';
+import {
+  declaresNewModules,
+  formatModules,
+  MODULES_SITE_HINT,
+  normalizeModulesList,
+} from '../lib/project-modules.js';
 import { cursorDirPresent } from '../lib/project-sync.js';
 import { describeDetection, detectSite, normalizeSiteUrl } from '../lib/site-detect.js';
 import {
   PACKAGES_MAJOR_RANGE,
+  allowNewModules,
   fetchPublished,
   installedHasPerModuleTypes,
   rangeHasPerModuleTypes,
@@ -341,7 +347,7 @@ export async function resolveNewOptions(nameArg, options = {}, deps = {}) {
         while (siteModules === undefined) {
           const raw = await ask(
             rl,
-            'Modules your Webflow site loads (none | all | inject,cookies,maintenance)',
+            `Modules your Webflow site loads (${MODULES_SITE_HINT})`,
             detected ? formatModules(detected) : 'none'
           );
           const parsed = normalizeModulesList(raw);
@@ -664,6 +670,30 @@ export async function createNew(nameArg, options = {}, deps = {}) {
 
   const config = resolved.config;
 
+  // webflow / params / format need @stagepass/modules 2.3.0. Fail before
+  // writing files or printing a modules@2/<id>.min.js snippet line.
+  let modulesPublished;
+  let modulesPublishedFetched = false;
+  const getModulesPublished = async () => {
+    if (!modulesPublishedFetched) {
+      modulesPublishedFetched = true;
+      modulesPublished = await (deps.fetchPublished || fetchPublished)('@stagepass/modules', {
+        exec,
+      });
+    }
+    return modulesPublished;
+  };
+  if (declaresNewModules(config.siteModules)) {
+    const published = await getModulesPublished();
+    const allowed = allowNewModules(config.siteModules, {
+      publishedVersions: published ? published.versions : null,
+    });
+    if (!allowed.ok) {
+      error(chalk.red(allowed.error));
+      return 1;
+    }
+  }
+
   // Doctor/setup only after validation, never for --dry-run (no side effects).
   if (config.dryRun !== true) {
     const preflightDeps = {
@@ -715,7 +745,7 @@ export async function createNew(nameArg, options = {}, deps = {}) {
     config.siteModules.length > 0 &&
     !config.siteModules.includes('all');
   if (singleModuleTypes && !config.dryRun) {
-    const published = await (deps.fetchPublished || fetchPublished)('@stagepass/modules', { exec });
+    const published = await getModulesPublished();
     config.perModuleTypes =
       rangeHasPerModuleTypes(published ? published.versions : null, PACKAGES_MAJOR_RANGE) === true;
     if (!config.perModuleTypes) log(chalk.yellow(PER_MODULE_TYPES_HINT));

@@ -335,6 +335,22 @@ describe('official head snippets', () => {
     expect(several).not.toContain('cookies.min.js');
   });
 
+  it('prints all.min.js-equivalent lines plus a declared extra module', () => {
+    const text = printed(['all', 'params']);
+    expect(text).toContain(loaderUrl());
+    const inject = text.indexOf(moduleUrl('inject'));
+    const cookies = text.indexOf(moduleUrl('cookies'));
+    const maintenance = text.indexOf(moduleUrl('maintenance'));
+    const params = text.indexOf(moduleUrl('params'));
+    expect(inject).toBeGreaterThan(-1);
+    expect(cookies).toBeGreaterThan(inject);
+    expect(maintenance).toBeGreaterThan(cookies);
+    expect(params).toBeGreaterThan(maintenance);
+    expect(text).not.toContain('all.min.js');
+    expect(text).not.toContain('webflow.min.js');
+    expect(text).not.toContain('format.min.js');
+  });
+
   it('prints the loader only when no modules are declared', () => {
     for (const moduleList of [[], undefined]) {
       const text = printed(moduleList);

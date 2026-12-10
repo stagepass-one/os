@@ -9,7 +9,7 @@
 
 import { createHash } from 'node:crypto';
 import { createRequire } from 'node:module';
-import { MODULE_IDS, expandModules, formatModules } from './project-modules.js';
+import { INDIVIDUAL_MODULE_IDS, expandModules, formatModules } from './project-modules.js';
 import { LOADER_VERSION, MODULES_VERSION } from './versions.js';
 import {
   SNIPPET_LOADER_VERSION,
@@ -135,6 +135,49 @@ if (sp.maintenance && !sp.maintenance.isActive()) {
 \`\`\`
 
 API: \`enable({ title?, text? })\`, \`disable()\`, \`isActive()\`. Developer sessions see a badge instead of the overlay. This is a visual overlay, not access protection.`,
+  webflow: `### Module: webflow (\`sp.webflow\`)
+
+Webflow script tag: \`https://cdn.stagepass.one/modules@2/webflow.min.js\` after the loader (exact pin optional: \`modules@${SNIPPET_MODULES_VERSION}/webflow.min.js\`). Not in \`all.min.js\`.
+
+\`\`\`ts
+if (sp.webflow) {
+  sp.webflow.ready(() => {
+    // Webflow.js is ready, or the DOM is ready if Webflow.js is absent
+  });
+  sp.webflow.reinit();
+  const off = sp.webflow.on('breakpoint', ({ name, maxWidth }) => {
+    document.documentElement.dataset.bp = name;
+  });
+  sp.webflow.page('/about', () => {});
+}
+\`\`\`
+
+API: \`ready(fn, key?)\` (\`Webflow.push\`; DOMContentLoaded fallback when Webflow.js is absent), \`reinit()\` (\`destroy\` / \`ready\` / \`ix2.init\`, each guarded), \`on('breakpoint', fn)\` (991 / 767 / 479, change only, unsubscribe), \`page(scope, fn, key?)\` (\`data-wf-page\` id or path pattern). Same handler or key registered twice runs once.`,
+  params: `### Module: params (\`sp.params\`)
+
+Webflow script tag: \`https://cdn.stagepass.one/modules@2/params.min.js\` after the loader (exact pin optional: \`modules@${SNIPPET_MODULES_VERSION}/params.min.js\`). Not in \`all.min.js\`. No cookies, Web Storage, IndexedDB, or network.
+
+\`\`\`ts
+if (sp.params) {
+  sp.params.get('utm_source'); // string or null
+  sp.params.all(); // { utm_source: 'google', gclid: '…' }
+  sp.params.track('ref');
+  sp.params.fill(); // matching form fields; returns the number written
+}
+\`\`\`
+
+API: \`get(name)\`, \`all()\`, \`fill(root?)\`, \`track(...names)\`. Default tracked names: \`utm_source\`, \`utm_medium\`, \`utm_campaign\`, \`utm_term\`, \`utm_content\`, plus \`gclid\`, \`fbclid\`, \`msclkid\`. Sets \`.value\` only (never \`innerHTML\`).`,
+  format: `### Module: format (\`sp.format\`)
+
+Webflow script tag: \`https://cdn.stagepass.one/modules@2/format.min.js\` after the loader (exact pin optional: \`modules@${SNIPPET_MODULES_VERSION}/format.min.js\`). Not in \`all.min.js\`. No cookies, Web Storage, IndexedDB, or network.
+
+\`\`\`ts
+if (sp.format) {
+  sp.format.run(); // opt-in [data-sp-format] nodes; returns the number rewritten
+}
+\`\`\`
+
+API: \`run(root?)\` rewrites opt-in CMS dates, numbers and currencies with \`Intl\`. Locale from \`data-sp-format-locale\`, \`lang\`, or \`navigator.language\`. Stores the raw value in \`data-sp-format-value\` and never formats twice; leaves the node untouched on parse failure. Sets \`textContent\` only (never \`innerHTML\`).`,
 };
 
 function unavailableLine(id) {
@@ -155,7 +198,7 @@ export function normalizeNewlines(source) {
  */
 export function buildGuideBody(modules) {
   const enabled = expandModules(modules);
-  const disabled = MODULE_IDS.filter((id) => !enabled.includes(id));
+  const disabled = INDIVIDUAL_MODULE_IDS.filter((id) => !enabled.includes(id));
   const parts = [
     '## Runtime API',
     '',

@@ -26,7 +26,7 @@ describe('buildGuideBody', () => {
     expect(body).toContain('sp.vars');
     expect(body).toContain('sp.on(');
     expect(body).toMatch(/Never call `sp\.<module>`/);
-    for (const id of ['inject', 'cookies', 'maintenance']) {
+    for (const id of ['inject', 'cookies', 'maintenance', 'webflow', 'params', 'format']) {
       expect(body).toContain(`\`sp.${id}\`: not available; enable by`);
       expect(body).not.toContain(`### \`sp.${id}\``);
     }
@@ -42,13 +42,23 @@ describe('buildGuideBody', () => {
     expect(body).not.toContain('`sp.cookies`: not available');
   });
 
-  it('all: every module documented, nothing listed as unavailable', () => {
+  it('all: bundle modules documented; extras listed as unavailable', () => {
     const body = buildGuideBody(['all']);
     expect(body).toContain('if (sp.inject)');
     expect(body).toContain('if (sp.cookies)');
     expect(body).toContain('if (sp.maintenance');
-    expect(body).not.toContain('not available');
-    expect(body).not.toContain('Modules not enabled');
+    expect(body).not.toContain('`sp.inject`: not available');
+    expect(body).toContain('`sp.webflow`: not available');
+    expect(body).toContain('`sp.params`: not available');
+    expect(body).toContain('`sp.format`: not available');
+  });
+
+  it('webflow: documents ready and omits the params API', () => {
+    const body = buildGuideBody(['webflow']);
+    expect(body).toContain('sp.webflow.ready');
+    expect(body).not.toContain('sp.params.get');
+    expect(body).not.toContain('### Module: params');
+    expect(body).toContain('`sp.params`: not available');
   });
 
   it('lists unavailable modules even when only one module is disabled', () => {
@@ -137,7 +147,8 @@ describe('buildStagepassGuide', () => {
     expect(all).toContain('if (sp.inject)');
     expect(all).toContain('if (sp.cookies)');
     expect(all).toContain('if (sp.maintenance');
-    expect(all).not.toContain('not available');
+    expect(all).not.toContain('`sp.inject`: not available');
+    expect(all).toContain('`sp.webflow`: not available');
     expect(all).toContain('\n## PHP\n');
     expect(all).toContain('load_dotenv(string $path): void');
     const phpWorkflow = all.split('## Local workflow')[1].split('## Types')[0];
