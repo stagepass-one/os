@@ -30,6 +30,18 @@ export interface StagepassParamsAPI {
    */
   fill: (root?: ParentNode | null) => number;
   /**
+   * Append tracked query values from the current URL onto same-origin
+   * `a[href]` under `root` (default `document`). Never overwrites a
+   * param already on the link. Skips `mailto:`, `tel:`, `javascript:`,
+   * hash-only hrefs, `download` links, and `data-sp-params-skip`.
+   * Values use the same hygiene as `fill()`. Returns the number of
+   * links whose `href` was updated. Auto-runs only when the params
+   * script has `data-stagepass-params-links="true"` (ready, added `a`
+   * nodes, and `sp.webflow.on('render')` when the webflow module is
+   * present).
+   */
+  links: (root?: ParentNode | null) => number;
+  /**
    * Add extra query names to the tracked list (case-insensitive).
    * Default list: `utm_source`, `utm_medium`, `utm_campaign`, `utm_term`,
    * `utm_content`. Click-ids (`gclid`, `fbclid`, `msclkid`) are not
@@ -45,10 +57,12 @@ declare module '@stagepass/loader' {
      * UTM helpers (`params` module). Not part of `all.min.js`.
      * Click-ids (`gclid`, `fbclid`, `msclkid`) are opt-in via `track(...)`
      * or `data-stagepass-params-track` on the params script tag.
+     * Internal links: `links()` or `data-stagepass-params-links="true"`.
      * Does not store anything on the device.
      * @example
      * if (sp.params) {
      *   sp.params.fill();
+     *   sp.params.links();
      * }
      */
     params?: StagepassParamsAPI;

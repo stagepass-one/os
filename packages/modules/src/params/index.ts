@@ -1,8 +1,10 @@
 /**
- * Carry UTM query parameters into form fields. Click-ids (`gclid`,
- * `fbclid`, `msclkid`) are opt-in via `track()` or
- * `data-stagepass-params-track` on this script tag. No cookies, Web
- * Storage, IndexedDB, or network. Idempotent if the script is loaded twice.
+ * Carry UTM query parameters into form fields and (opt-in) internal
+ * links. Click-ids (`gclid`, `fbclid`, `msclkid`) are opt-in via
+ * `track()` or `data-stagepass-params-track` on this script tag.
+ * Internal link decoration: `links()` or
+ * `data-stagepass-params-links="true"`. No cookies, Web Storage,
+ * IndexedDB, or network. Idempotent if the script is loaded twice.
  */
 (function () {
   const DEFAULT = [
@@ -25,7 +27,7 @@
     return sp;
   }
 
-  /** Params script: currentScript, else last tag with the opt-in attribute. */
+  /** Params script: currentScript, else last tag with a params opt-in. */
   function getModuleScript(): HTMLScriptElement | null {
     try {
       if (document.currentScript instanceof HTMLScriptElement) {
@@ -33,7 +35,9 @@
       }
     } catch (_) {}
     try {
-      const list = document.querySelectorAll('script[data-stagepass-params-track]');
+      const list = document.querySelectorAll(
+        'script[data-stagepass-params-track],script[data-stagepass-params-links]'
+      );
       return (list[list.length - 1] as HTMLScriptElement) || null;
     } catch (_) {}
     return null;
@@ -170,6 +174,77 @@
       }
     }
 
+    const autoLinks =
+      !!moduleScript &&
+      moduleScript.getAttribute('data-stagepass-params-links') === 'true';
+
+    function decorate(el: Element, values: Record<string, string>): boolean {
+      if (el.hasAttribute('download') || el.hasAttribute('data-sp-params-skip')) {
+        return false;
+      }
+      const raw = el.getAttribute('href');
+      if (raw == null) return false;
+      const href = String(raw).trim();
+      if (!href) return false;
+      const lower = href.toLowerCase();
+      if (
+        lower.charCodeAt(0) === 35 ||
+        lower.indexOf('mailto:') === 0 ||
+        lower.indexOf('tel:') === 0 ||
+        lower.indexOf('javascript:') === 0
+      ) {
+        return false;
+      }
+      let url: URL;
+      try {
+        url = new URL(href, location.href);
+      } catch (_) {
+        return false;
+      }
+      if (url.origin !== location.origin) return false;
+
+      const have: Record<string, 1> = Object.create(null);
+      for (const k of url.searchParams.keys()) have[k.toLowerCase()] = 1;
+
+      const parts: string[] = [];
+      for (const key in values) {
+        if (have[key]) continue;
+        parts.push(encodeURIComponent(key) + '=' + encodeURIComponent(values[key]));
+      }
+      if (!parts.length) return false;
+
+      const hashAt = href.indexOf('#');
+      const pre = hashAt >= 0 ? href.slice(0, hashAt) : href;
+      const hash = hashAt >= 0 ? href.slice(hashAt) : '';
+      el.setAttribute(
+        'href',
+        pre + (pre.indexOf('?') >= 0 ? '&' : '?') + parts.join('&') + hash
+      );
+      return true;
+    }
+
+    function links(root?: ParentNode | null): number {
+      let n = 0;
+      try {
+        const values = all();
+        if (!Object.keys(values).length) return 0;
+        const scope: ParentNode =
+          root && typeof (root as any).querySelectorAll === 'function'
+            ? root
+            : document;
+        if ((scope as Element).tagName === 'A') {
+          if (decorate(scope as Element, values)) n++;
+        }
+        const nodes = scope.querySelectorAll('a[href]');
+        for (let i = 0; i < nodes.length; i++) {
+          if (decorate(nodes[i], values)) n++;
+        }
+      } catch (err) {
+        report(sp, err);
+      }
+      return n;
+    }
+
     function runFill(): void {
       try {
         fill();
@@ -178,18 +253,31 @@
       }
     }
 
+    function runLinks(): void {
+      try {
+        links();
+      } catch (err) {
+        report(sp, err);
+      }
+    }
+
+    function runAuto(): void {
+      runFill();
+      if (autoLinks) runLinks();
+    }
+
     function onReady(): void {
       const wf = sp.webflow;
       if (wf && typeof wf.ready === 'function') {
-        wf.ready(runFill);
+        wf.ready(runAuto);
       } else if (document.readyState === 'loading') {
-        document.addEventListener('DOMContentLoaded', runFill, { once: true });
+        document.addEventListener('DOMContentLoaded', runAuto, { once: true });
       } else {
-        runFill();
+        runAuto();
       }
       if (wf && typeof wf.on === 'function') {
         try {
-          wf.on('render', runFill);
+          wf.on('render', autoLinks ? runAuto : runFill);
         } catch (err) {
           report(sp, err);
         }
@@ -211,6 +299,7 @@
                   const forms = el.querySelectorAll('form');
                   for (let k = 0; k < forms.length; k++) fill(forms[k]);
                 }
+                if (autoLinks) links(el);
               }
             }
           } catch (err) {
@@ -220,7 +309,7 @@
       } catch (_) {}
     }
 
-    sp.params = { get: lookup, all, fill, track };
+    sp.params = { get: lookup, all, fill, track, links };
     try {
       const raw =
         moduleScript && moduleScript.getAttribute('data-stagepass-params-track');

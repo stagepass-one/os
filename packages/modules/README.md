@@ -198,6 +198,7 @@ if (sp.params) {
   sp.params.get('utm_source');
   sp.params.track('ref');
   sp.params.fill();
+  sp.params.links();
 }
 ```
 
@@ -207,8 +208,9 @@ if (sp.params) {
 | `all()` | Plain object of tracked parameters present. |
 | `fill(root?)` | Write into matching fields; returns count. `.value` only. |
 | `track(...names)` | Add extra query names to the tracked list. |
+| `links(root?)` | Append tracked params onto same-origin `a[href]`; returns count. |
 
-Never overwrites a non-empty field unless `data-sp-param-overwrite`. Never fills the same field twice.
+Never overwrites a non-empty field unless `data-sp-param-overwrite`. Never fills the same field twice. `links()` never overwrites a param already on the link. Auto-link decoration needs `data-stagepass-params-links="true"`.
 
 ### Format (`format.min.js`, unreleased)
 

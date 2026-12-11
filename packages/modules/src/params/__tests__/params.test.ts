@@ -64,6 +64,22 @@ function input(attrs: Record<string, string>): HTMLInputElement {
   return el;
 }
 
+function anchor(href: string, attrs: Record<string, string> = {}): HTMLAnchorElement {
+  const el = document.createElement('a');
+  el.setAttribute('href', href);
+  for (const [k, v] of Object.entries(attrs)) {
+    el.setAttribute(k, v);
+  }
+  return el;
+}
+
+function optInLinksScript(): () => void {
+  const script = document.createElement('script');
+  script.setAttribute('data-stagepass-params-links', 'true');
+  document.head.appendChild(script);
+  return stubCurrentScript(script);
+}
+
 function stubCurrentScript(el: HTMLScriptElement | null): () => void {
   Object.defineProperty(document, 'currentScript', {
     configurable: true,
@@ -112,7 +128,11 @@ describe('Params module', () => {
       }
     };
     document.body.replaceChildren();
-    document.head.querySelectorAll('script[data-stagepass-params-track]').forEach((el) => el.remove());
+    document.head
+      .querySelectorAll(
+        'script[data-stagepass-params-track],script[data-stagepass-params-links]'
+      )
+      .forEach((el) => el.remove());
     delete (window as any).stagepass;
     delete (globalThis as any).stagepass;
     delete (window as any).sp;
@@ -139,7 +159,11 @@ describe('Params module', () => {
     vi.restoreAllMocks();
     vi.resetModules();
     document.body.replaceChildren();
-    document.head.querySelectorAll('script[data-stagepass-params-track]').forEach((el) => el.remove());
+    document.head
+      .querySelectorAll(
+        'script[data-stagepass-params-track],script[data-stagepass-params-links]'
+      )
+      .forEach((el) => el.remove());
     window.history.pushState({}, '', '/');
   });
 
@@ -569,6 +593,267 @@ describe('Params module', () => {
     });
   });
 
+  describe('links()', () => {
+    it('appends missing tracked params and never overwrites an existing one', async () => {
+      restoreQuery = stubQuery('?utm_source=a&utm_medium=b');
+      restoreReady = stubReadyState('loading');
+      const pricing = anchor('/pricing');
+      const keep = anchor('/x?utm_source=keep');
+      document.body.append(pricing, keep);
+      const sp = await loadParams();
+      expect(sp.params.links()).toBe(2);
+      expect(pricing.getAttribute('href')).toBe(
+        '/pricing?utm_source=a&utm_medium=b'
+      );
+      expect(keep.getAttribute('href')).toBe(
+        '/x?utm_source=keep&utm_medium=b'
+      );
+    });
+
+    it('leaves external, mailto, tel, hash-only, download, javascript and skip links unchanged', async () => {
+      restoreQuery = stubQuery('?utm_source=a&utm_medium=b');
+      restoreReady = stubReadyState('loading');
+      const external = anchor('https://other.example/');
+      const mail = anchor('mailto:hi@example.com');
+      const tel = anchor('tel:+15551212');
+      const hash = anchor('#top');
+      const dl = anchor('/file.pdf', { download: '' });
+      const js = anchor('javascript:void(0)');
+      const skip = anchor('/pricing', { 'data-sp-params-skip': '' });
+      document.body.append(external, mail, tel, hash, dl, js, skip);
+      const sp = await loadParams();
+      expect(sp.params.links()).toBe(0);
+      expect(external.getAttribute('href')).toBe('https://other.example/');
+      expect(mail.getAttribute('href')).toBe('mailto:hi@example.com');
+      expect(tel.getAttribute('href')).toBe('tel:+15551212');
+      expect(hash.getAttribute('href')).toBe('#top');
+      expect(dl.getAttribute('href')).toBe('/file.pdf');
+      expect(js.getAttribute('href')).toBe('javascript:void(0)');
+      expect(skip.getAttribute('href')).toBe('/pricing');
+    });
+
+    it('keeps the hash after the query', async () => {
+      restoreQuery = stubQuery('?utm_source=a');
+      restoreReady = stubReadyState('loading');
+      const el = anchor('/a#b');
+      document.body.appendChild(el);
+      const sp = await loadParams();
+      expect(sp.params.links()).toBe(1);
+      expect(el.getAttribute('href')).toBe('/a?utm_source=a#b');
+    });
+
+    it('does not auto-decorate without the opt-in attribute; links() still works when called', async () => {
+      restoreQuery = stubQuery('?utm_source=a&utm_medium=b');
+      restoreReady = stubReadyState('loading');
+      const existing = anchor('/pricing');
+      document.body.appendChild(existing);
+      const sp = await loadParams();
+      document.dispatchEvent(new Event('DOMContentLoaded'));
+      expect(existing.getAttribute('href')).toBe('/pricing');
+      const later = anchor('/about');
+      document.body.appendChild(later);
+      await new Promise((r) => setTimeout(r, 30));
+      expect(later.getAttribute('href')).toBe('/about');
+      expect(sp.params.links()).toBe(2);
+      expect(existing.getAttribute('href')).toBe(
+        '/pricing?utm_source=a&utm_medium=b'
+      );
+      expect(later.getAttribute('href')).toBe(
+        '/about?utm_source=a&utm_medium=b'
+      );
+    });
+
+    it('with opt-in, an added a is decorated once (no duplicate params after two observer passes)', async () => {
+      restoreQuery = stubQuery('?utm_source=a&utm_medium=b');
+      restoreReady = stubReadyState('loading');
+      restoreScript = optInLinksScript();
+      await loadParams();
+      const el = anchor('/pricing');
+      document.body.appendChild(el);
+      await vi.waitFor(() => {
+        expect(el.getAttribute('href')).toBe(
+          '/pricing?utm_source=a&utm_medium=b'
+        );
+      });
+      const first = el.getAttribute('href');
+      const wrap = document.createElement('div');
+      wrap.appendChild(el);
+      document.body.appendChild(wrap);
+      await new Promise((r) => setTimeout(r, 30));
+      expect(el.getAttribute('href')).toBe(first);
+      expect(first?.split('utm_source=').length).toBe(2);
+      expect(first?.split('utm_medium=').length).toBe(2);
+    });
+
+    it('never adds untracked click IDs', async () => {
+      restoreQuery = stubQuery(
+        '?utm_source=a&gclid=secret&fbclid=x&msclkid=y'
+      );
+      restoreReady = stubReadyState('loading');
+      const el = anchor('/pricing');
+      document.body.appendChild(el);
+      const sp = await loadParams();
+      expect(sp.params.links()).toBe(1);
+      expect(el.getAttribute('href')).toBe('/pricing?utm_source=a');
+      expect(el.getAttribute('href')).not.toContain('gclid');
+      expect(el.getAttribute('href')).not.toContain('fbclid');
+      expect(el.getAttribute('href')).not.toContain('msclkid');
+      sp.params.track('gclid');
+      expect(sp.params.links()).toBe(1);
+      expect(el.getAttribute('href')).toBe('/pricing?utm_source=a&gclid=secret');
+      expect(el.getAttribute('href')).not.toContain('fbclid');
+      expect(el.getAttribute('href')).not.toContain('msclkid');
+    });
+
+    it('scopes links(root) to that subtree', async () => {
+      restoreQuery = stubQuery('?utm_source=a');
+      restoreReady = stubReadyState('loading');
+      const sp = await loadParams();
+      const a = document.createElement('div');
+      const b = document.createElement('div');
+      const inA = anchor('/a');
+      const inB = anchor('/b');
+      a.appendChild(inA);
+      b.appendChild(inB);
+      document.body.append(a, b);
+      expect(sp.params.links(a)).toBe(1);
+      expect(inA.getAttribute('href')).toBe('/a?utm_source=a');
+      expect(inB.getAttribute('href')).toBe('/b');
+    });
+
+    it('applies the same value hygiene as fill()', async () => {
+      const long = `  ${'a'.repeat(210)}\x00\x07  `;
+      restoreQuery = stubQuery(`?utm_source=${encodeURIComponent(long)}`);
+      restoreReady = stubReadyState('loading');
+      const el = anchor('/p');
+      document.body.appendChild(el);
+      const sp = await loadParams();
+      sp.params.links();
+      const href = el.getAttribute('href') || '';
+      const q = new URL(href, location.href).searchParams.get('utm_source') || '';
+      expect(q).toHaveLength(200);
+      expect(q).toBe('a'.repeat(200));
+      expect(q).not.toMatch(/[\x00-\x1F\x7F]/);
+    });
+
+    it('reports links errors via sp.error and does not throw', async () => {
+      restoreQuery = stubQuery('?utm_source=a');
+      restoreReady = stubReadyState('loading');
+      const sp = await loadParams();
+      const boom = new Error('qsa');
+      vi.spyOn(document, 'querySelectorAll').mockImplementation(() => {
+        throw boom;
+      });
+      expect(() => sp.params.links()).not.toThrow();
+      expect(sp.error).toHaveBeenCalledWith(boom);
+    });
+
+    it('with opt-in, decorates existing links on DOMContentLoaded', async () => {
+      restoreQuery = stubQuery('?utm_source=a');
+      restoreReady = stubReadyState('loading');
+      restoreScript = optInLinksScript();
+      const el = anchor('/pricing');
+      document.body.appendChild(el);
+      await loadParams();
+      expect(el.getAttribute('href')).toBe('/pricing');
+      document.dispatchEvent(new Event('DOMContentLoaded'));
+      expect(el.getAttribute('href')).toBe('/pricing?utm_source=a');
+    });
+
+    it('with opt-in, the webflow render event decorates links', async () => {
+      restoreQuery = stubQuery('?utm_source=a&utm_medium=b');
+      restoreReady = stubReadyState('loading');
+      restoreScript = optInLinksScript();
+      const renderFns: Array<() => void> = [];
+      await loadParams(
+        mockLoader({
+          webflow: {
+            ready: (fn: () => void) => fn(),
+            on: (event: string, fn: () => void) => {
+              if (event === 'render') renderFns.push(fn);
+              return () => {};
+            },
+          },
+        })
+      );
+      expect(renderFns).toHaveLength(1);
+      for (const obs of observers) obs.disconnect();
+      const el = anchor('/pricing');
+      document.body.appendChild(el);
+      expect(el.getAttribute('href')).toBe('/pricing');
+      renderFns[0]();
+      expect(el.getAttribute('href')).toBe(
+        '/pricing?utm_source=a&utm_medium=b'
+      );
+    });
+
+    it('without opt-in, the webflow render event does not decorate links', async () => {
+      restoreQuery = stubQuery('?utm_source=a');
+      restoreReady = stubReadyState('loading');
+      const renderFns: Array<() => void> = [];
+      await loadParams(
+        mockLoader({
+          webflow: {
+            ready: (fn: () => void) => fn(),
+            on: (event: string, fn: () => void) => {
+              if (event === 'render') renderFns.push(fn);
+              return () => {};
+            },
+          },
+        })
+      );
+      expect(renderFns).toHaveLength(1);
+      for (const obs of observers) obs.disconnect();
+      const el = anchor('/pricing');
+      document.body.appendChild(el);
+      renderFns[0]();
+      expect(el.getAttribute('href')).toBe('/pricing');
+    });
+
+    it('with opt-in, repeated render events do not duplicate params', async () => {
+      restoreQuery = stubQuery('?utm_source=a&utm_medium=b');
+      restoreReady = stubReadyState('loading');
+      restoreScript = optInLinksScript();
+      const renderFns: Array<() => void> = [];
+      await loadParams(
+        mockLoader({
+          webflow: {
+            ready: (fn: () => void) => fn(),
+            on: (event: string, fn: () => void) => {
+              if (event === 'render') renderFns.push(fn);
+              return () => {};
+            },
+          },
+        })
+      );
+      for (const obs of observers) obs.disconnect();
+      const el = anchor('/pricing');
+      document.body.appendChild(el);
+      renderFns[0]();
+      const first = el.getAttribute('href');
+      expect(first).toBe('/pricing?utm_source=a&utm_medium=b');
+      renderFns[0]();
+      renderFns[0]();
+      expect(el.getAttribute('href')).toBe(first);
+      expect(first?.split('utm_source=').length).toBe(2);
+      expect(first?.split('utm_medium=').length).toBe(2);
+    });
+
+    it('with opt-in, absence of the webflow module is harmless', async () => {
+      restoreQuery = stubQuery('?utm_source=a');
+      restoreReady = stubReadyState('loading');
+      restoreScript = optInLinksScript();
+      const sp = await loadParams();
+      expect(sp.webflow).toBeUndefined();
+      expect(sp.error).not.toHaveBeenCalled();
+      const el = anchor('/pricing');
+      document.body.appendChild(el);
+      await vi.waitFor(() => {
+        expect(el.getAttribute('href')).toBe('/pricing?utm_source=a');
+      });
+    });
+  });
+
   describe('no storage', () => {
     it('does not write document.cookie or Storage.setItem', async () => {
       restoreQuery = stubQuery('?utm_source=google&utm_campaign=spring');
@@ -581,15 +866,27 @@ describe('Params module', () => {
         get: () => '',
         set: cookieSet,
       });
+      const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(() =>
+        Promise.resolve(new Response())
+      );
+      const beacon = vi.fn(() => true);
+      Object.defineProperty(navigator, 'sendBeacon', {
+        configurable: true,
+        value: beacon,
+      });
       const sp = await loadParams();
       const el = input({ name: 'utm_source', type: 'hidden' });
-      document.body.appendChild(el);
+      const link = anchor('/pricing');
+      document.body.append(el, link);
       sp.params.get('utm_source');
       sp.params.all();
       sp.params.track('ref');
       sp.params.fill();
+      sp.params.links();
       expect(setItem).not.toHaveBeenCalled();
       expect(cookieSet).not.toHaveBeenCalled();
+      expect(fetchSpy).not.toHaveBeenCalled();
+      expect(beacon).not.toHaveBeenCalled();
     });
   });
 
@@ -601,6 +898,7 @@ describe('Params module', () => {
       expect(typeof sp.params.all).toBe('function');
       expect(typeof sp.params.fill).toBe('function');
       expect(typeof sp.params.track).toBe('function');
+      expect(typeof sp.params.links).toBe('function');
       expect(warn).not.toHaveBeenCalledWith(
         '[Stagepass] Core loader should be loaded before the params module.'
       );
