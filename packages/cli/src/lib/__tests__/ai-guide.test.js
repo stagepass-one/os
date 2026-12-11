@@ -64,6 +64,15 @@ describe('buildGuideBody', () => {
     expect(body).toContain('`sp.params`: not available');
   });
 
+  it('params: default UTM only; click-ids via data-stagepass-params-track', () => {
+    const body = buildGuideBody(['params']);
+    expect(body).toContain("sp.params.all(); // { utm_source: 'google' }");
+    expect(body).not.toContain("gclid: '…'");
+    expect(body).not.toContain('plus `gclid`, `fbclid`, `msclkid`');
+    expect(body).toContain('data-stagepass-params-track="gclid,fbclid,msclkid"');
+    expect(body).toContain('utm_content');
+  });
+
   it('lists unavailable modules even when only one module is disabled', () => {
     const body = buildGuideBody(['inject', 'cookies']);
     expect(body).toContain('### Modules not enabled in this project');

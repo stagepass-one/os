@@ -64,12 +64,55 @@ function input(attrs: Record<string, string>): HTMLInputElement {
   return el;
 }
 
+function stubCurrentScript(el: HTMLScriptElement | null): () => void {
+  Object.defineProperty(document, 'currentScript', {
+    configurable: true,
+    get: () => el,
+  });
+  return () => {
+    delete (document as any).currentScript;
+  };
+}
+
+/** Force `new URLSearchParams(location.search)` to throw so search() uses its catch. */
+function stubSearchThrow(): { restore: () => void; emptyConstructs: () => number } {
+  const Native = globalThis.URLSearchParams;
+  let emptyConstructs = 0;
+  globalThis.URLSearchParams = class extends Native {
+    constructor(...args: ConstructorParameters<typeof Native>) {
+      if (args.length > 0) {
+        throw new Error('URLSearchParams failed');
+      }
+      emptyConstructs++;
+      super();
+    }
+  } as typeof URLSearchParams;
+  return {
+    restore: () => {
+      globalThis.URLSearchParams = Native;
+    },
+    emptyConstructs: () => emptyConstructs,
+  };
+}
+
 describe('Params module', () => {
   let restoreReady: (() => void) | undefined;
   let restoreQuery: (() => void) | undefined;
+  let restoreScript: (() => void) | undefined;
+  let restoreSearch: (() => void) | undefined;
+  const NativeMO = window.MutationObserver;
+  let observers: MutationObserver[] = [];
 
   beforeEach(() => {
+    observers = [];
+    window.MutationObserver = class extends NativeMO {
+      constructor(callback: MutationCallback) {
+        super(callback);
+        observers.push(this);
+      }
+    };
     document.body.replaceChildren();
+    document.head.querySelectorAll('script[data-stagepass-params-track]').forEach((el) => el.remove());
     delete (window as any).stagepass;
     delete (globalThis as any).stagepass;
     delete (window as any).sp;
@@ -82,9 +125,21 @@ describe('Params module', () => {
     restoreReady = undefined;
     restoreQuery?.();
     restoreQuery = undefined;
+    restoreScript?.();
+    restoreScript = undefined;
+    restoreSearch?.();
+    restoreSearch = undefined;
+    for (const obs of observers) {
+      try {
+        obs.disconnect();
+      } catch (_) {}
+    }
+    observers = [];
+    window.MutationObserver = NativeMO;
     vi.restoreAllMocks();
     vi.resetModules();
     document.body.replaceChildren();
+    document.head.querySelectorAll('script[data-stagepass-params-track]').forEach((el) => el.remove());
     window.history.pushState({}, '', '/');
   });
 
@@ -100,12 +155,75 @@ describe('Params module', () => {
     });
 
     it('matches parameter names case-insensitively', async () => {
-      restoreQuery = stubQuery('?UTM_SOURCE=Google&Gclid=abc');
+      restoreQuery = stubQuery('?UTM_SOURCE=Google&UTM_MEDIUM=Cpc');
       const sp = await loadParams();
       expect(sp.params.get('utm_source')).toBe('Google');
       expect(sp.params.get('UTM_SOURCE')).toBe('Google');
-      expect(sp.params.get('gclid')).toBe('abc');
-      expect(sp.params.all()).toEqual({ utm_source: 'Google', gclid: 'abc' });
+      expect(sp.params.get('utm_medium')).toBe('Cpc');
+      expect(sp.params.all()).toEqual({ utm_source: 'Google', utm_medium: 'Cpc' });
+    });
+
+    it('does not track gclid, fbclid or msclkid by default', async () => {
+      restoreQuery = stubQuery('?utm_source=a&gclid=x&fbclid=y&msclkid=z');
+      restoreReady = stubReadyState('loading');
+      const sp = await loadParams();
+      expect(sp.params.get('gclid')).toBeNull();
+      expect(sp.params.get('fbclid')).toBeNull();
+      expect(sp.params.get('msclkid')).toBeNull();
+      expect(sp.params.all()).toEqual({ utm_source: 'a' });
+      expect(sp.params.all()).not.toHaveProperty('gclid');
+      expect(sp.params.all()).not.toHaveProperty('fbclid');
+      expect(sp.params.all()).not.toHaveProperty('msclkid');
+      const gclid = input({ name: 'gclid', type: 'hidden' });
+      const fbclid = input({ name: 'fbclid', type: 'hidden' });
+      const msclkid = input({ name: 'msclkid', type: 'hidden' });
+      const utm = input({ name: 'utm_source', type: 'hidden' });
+      const marked = document.createElement('div');
+      marked.setAttribute('data-sp-param', 'gclid');
+      document.body.append(gclid, fbclid, msclkid, utm, marked);
+      expect(sp.params.fill()).toBe(1);
+      expect(utm.value).toBe('a');
+      expect(gclid.value).toBe('');
+      expect(fbclid.value).toBe('');
+      expect(msclkid.value).toBe('');
+      expect((marked as any).value).toBeUndefined();
+    });
+
+    it('track() opts in click-ids for get, all and fill', async () => {
+      restoreQuery = stubQuery('?gclid=g1&fbclid=f1&msclkid=m1&utm_source=x');
+      restoreReady = stubReadyState('loading');
+      const sp = await loadParams();
+      sp.params.track('gclid', 'FBCLID', 'msclkid');
+      expect(sp.params.get('gclid')).toBe('g1');
+      expect(sp.params.get('fbclid')).toBe('f1');
+      expect(sp.params.get('msclkid')).toBe('m1');
+      expect(sp.params.all()).toEqual({
+        utm_source: 'x',
+        gclid: 'g1',
+        fbclid: 'f1',
+        msclkid: 'm1',
+      });
+      const gclid = input({ name: 'gclid', type: 'hidden' });
+      document.body.appendChild(gclid);
+      expect(sp.params.fill()).toBe(1);
+      expect(gclid.value).toBe('g1');
+    });
+
+    it("track('gclid') fills gclid and leaves fbclid empty", async () => {
+      restoreQuery = stubQuery('?utm_source=a&gclid=x&fbclid=y&msclkid=z');
+      restoreReady = stubReadyState('loading');
+      const sp = await loadParams();
+      sp.params.track('gclid');
+      expect(sp.params.get('gclid')).toBe('x');
+      expect(sp.params.get('fbclid')).toBeNull();
+      expect(sp.params.get('msclkid')).toBeNull();
+      expect(sp.params.all()).toEqual({ utm_source: 'a', gclid: 'x' });
+      const gclid = input({ name: 'gclid', type: 'hidden' });
+      const fbclid = input({ name: 'fbclid', type: 'hidden' });
+      document.body.append(gclid, fbclid);
+      expect(sp.params.fill()).toBe(1);
+      expect(gclid.value).toBe('x');
+      expect(fbclid.value).toBe('');
     });
 
     it('trims, strips control characters, and caps values at 200 characters', async () => {
@@ -136,6 +254,22 @@ describe('Params module', () => {
       document.body.appendChild(el);
       expect(sp.params.fill()).toBe(1);
       expect(el.value).toBe('newsletter');
+    });
+
+    it('search() failure returns an empty usable URLSearchParams', async () => {
+      restoreQuery = stubQuery('?utm_source=google');
+      restoreReady = stubReadyState('loading');
+      const searchStub = stubSearchThrow();
+      restoreSearch = searchStub.restore;
+      const sp = await loadParams();
+      const empty = sp.params.all();
+      expect(searchStub.emptyConstructs()).toBeGreaterThan(0);
+      expect(empty).toEqual({});
+      expect(empty).not.toBeUndefined();
+      expect(Object.keys(empty)).toEqual([]);
+      expect(sp.params.get('utm_source')).toBeNull();
+      expect(sp.params.fill()).toBe(0);
+      expect(sp.error).not.toHaveBeenCalled();
     });
   });
 
@@ -337,18 +471,101 @@ describe('Params module', () => {
     });
 
     it('fills forms nested in an added wrapper', async () => {
-      restoreQuery = stubQuery('?fbclid=xyz');
+      restoreQuery = stubQuery('?utm_content=hero');
       restoreReady = stubReadyState('loading');
       await loadParams();
       const wrap = document.createElement('div');
       const form = document.createElement('form');
-      const el = input({ name: 'fbclid', type: 'text' });
+      const el = input({ name: 'utm_content', type: 'text' });
       form.appendChild(el);
       wrap.appendChild(form);
       document.body.appendChild(wrap);
       await vi.waitFor(() => {
-        expect(el.value).toBe('xyz');
+        expect(el.value).toBe('hero');
       });
+    });
+
+    it('does not auto-fill click-id fields unless track() ran first', async () => {
+      restoreQuery = stubQuery('?gclid=abc&utm_source=google');
+      restoreReady = stubReadyState('loading');
+      await loadParams();
+      const form = document.createElement('form');
+      const gclid = input({ name: 'gclid', type: 'hidden' });
+      const utm = input({ name: 'utm_source', type: 'hidden' });
+      form.append(gclid, utm);
+      document.body.appendChild(form);
+      await vi.waitFor(() => {
+        expect(utm.value).toBe('google');
+      });
+      expect(gclid.value).toBe('');
+    });
+
+    it('auto-fills click-ids when track() runs before DOMContentLoaded', async () => {
+      restoreQuery = stubQuery('?gclid=abc');
+      restoreReady = stubReadyState('loading');
+      const el = input({ name: 'gclid', type: 'hidden' });
+      document.body.appendChild(el);
+      const sp = await loadParams();
+      sp.params.track('gclid');
+      expect(el.value).toBe('');
+      document.dispatchEvent(new Event('DOMContentLoaded'));
+      expect(el.value).toBe('abc');
+    });
+
+    it('auto-fills gclid and msclkid from data-stagepass-params-track on ready', async () => {
+      restoreQuery = stubQuery('?utm_source=a&gclid=x&fbclid=y&msclkid=z');
+      restoreReady = stubReadyState('loading');
+      const gclid = input({ name: 'gclid', type: 'hidden' });
+      const fbclid = input({ name: 'fbclid', type: 'hidden' });
+      const msclkid = input({ name: 'msclkid', type: 'hidden' });
+      const utm = input({ name: 'utm_source', type: 'hidden' });
+      document.body.append(gclid, fbclid, msclkid, utm);
+      const script = document.createElement('script');
+      script.setAttribute('data-stagepass-params-track', 'gclid msclkid');
+      document.head.appendChild(script);
+      restoreScript = stubCurrentScript(script);
+      await loadParams();
+      expect(gclid.value).toBe('');
+      document.dispatchEvent(new Event('DOMContentLoaded'));
+      expect(utm.value).toBe('a');
+      expect(gclid.value).toBe('x');
+      expect(msclkid.value).toBe('z');
+      expect(fbclid.value).toBe('');
+    });
+
+    it('ignores empty and unknown data-stagepass-params-track tokens without throwing', async () => {
+      restoreQuery = stubQuery('?gclid=x&msclkid=z&fbclid=y');
+      restoreReady = stubReadyState('loading');
+      const script = document.createElement('script');
+      script.setAttribute(
+        'data-stagepass-params-track',
+        'gclid, , totally-unknown, msclkid,'
+      );
+      document.head.appendChild(script);
+      restoreScript = stubCurrentScript(script);
+      const sp = await loadParams();
+      expect(() => {
+        sp.params.get('gclid');
+        sp.params.all();
+        sp.params.fill();
+      }).not.toThrow();
+      expect(sp.params.get('gclid')).toBe('x');
+      expect(sp.params.get('msclkid')).toBe('z');
+      expect(sp.params.get('fbclid')).toBeNull();
+    });
+
+    it('reads data-stagepass-params-track from the last matching script when currentScript is absent', async () => {
+      restoreQuery = stubQuery('?gclid=x&msclkid=z');
+      restoreReady = stubReadyState('loading');
+      restoreScript = stubCurrentScript(null);
+      const first = document.createElement('script');
+      first.setAttribute('data-stagepass-params-track', 'gclid');
+      const last = document.createElement('script');
+      last.setAttribute('data-stagepass-params-track', 'msclkid');
+      document.head.append(first, last);
+      const sp = await loadParams();
+      expect(sp.params.get('msclkid')).toBe('z');
+      expect(sp.params.get('gclid')).toBeNull();
     });
   });
 
@@ -427,6 +644,23 @@ describe('Params module', () => {
       (globalThis as any).sp = sp;
       await import('../index.ts');
       expect(sp.params).toBe(first);
+    });
+
+    it('still registers when script getAttribute throws', async () => {
+      restoreReady = stubReadyState('loading');
+      const script = document.createElement('script');
+      script.getAttribute = () => {
+        throw new Error('getAttribute failed');
+      };
+      document.head.appendChild(script);
+      restoreScript = stubCurrentScript(script);
+      const sp = await loadParams();
+      expect(sp.params).toBeDefined();
+      expect(typeof sp.params.get).toBe('function');
+      expect(typeof sp.params.all).toBe('function');
+      expect(typeof sp.params.fill).toBe('function');
+      expect(typeof sp.params.track).toBe('function');
+      expect(sp.params.get('utm_source')).toBeNull();
     });
   });
 });

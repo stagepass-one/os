@@ -10,6 +10,15 @@ Package: `@stagepass/modules`. Script: `params.min.js`.
 <script src="https://cdn.stagepass.one/modules@2/params.min.js"></script>
 ```
 
+Click-ids on the script tag (comma or space separated; empty tokens are ignored, any other name is tracked like `track()`):
+
+```html
+<script
+  src="https://cdn.stagepass.one/modules@2/params.min.js"
+  data-stagepass-params-track="gclid,fbclid,msclkid"
+></script>
+```
+
 jsDelivr after that same release: `https://cdn.jsdelivr.net/npm/@stagepass/modules@2/dist/params.min.js`.
 
 Without the loader, the module still attaches `sp.params` and warns. Guard calls: `if (sp.params) { … }`.
@@ -18,9 +27,17 @@ The module **does not store anything on the device**: no cookies, `localStorage`
 
 ## Tracked names
 
-Default: `utm_source`, `utm_medium`, `utm_campaign`, `utm_term`, `utm_content`, plus `gclid`, `fbclid`, `msclkid`.
+Default: `utm_source`, `utm_medium`, `utm_campaign`, `utm_term`, `utm_content`.
 
-`sp.params.track(...names)` adds extra names (case-insensitive). Names in the URL are matched against this list case-insensitively.
+Click-ids (`gclid`, `fbclid`, `msclkid`) are **not** in the default list. Add them (or any other name) with `sp.params.track(...names)` (case-insensitive), or with `data-stagepass-params-track` on the params script tag (comma or space separated; same hygiene as `track()`). Names in the URL are matched against this list case-insensitively.
+
+The script attribute is applied before the ready auto-fill. Call `track` from a script in `<head>` so auto-fill sees the extra names, or call `fill()` after `track()` if auto-fill already ran.
+
+```js
+if (sp.params) {
+  sp.params.track('gclid', 'fbclid', 'msclkid');
+}
+```
 
 ## Read
 
@@ -31,7 +48,7 @@ Values come from `URLSearchParams` (decoded), then trimmed, control characters s
 ```js
 if (sp.params) {
   sp.params.get('utm_source'); // 'google' or null
-  sp.params.all(); // { utm_source: 'google', gclid: '…' }
+  sp.params.all(); // { utm_source: 'google' }
 }
 ```
 

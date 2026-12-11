@@ -32,7 +32,9 @@ export interface StagepassParamsAPI {
   /**
    * Add extra query names to the tracked list (case-insensitive).
    * Default list: `utm_source`, `utm_medium`, `utm_campaign`, `utm_term`,
-   * `utm_content`, `gclid`, `fbclid`, `msclkid`.
+   * `utm_content`. Click-ids (`gclid`, `fbclid`, `msclkid`) are not
+   * tracked unless added here or via `data-stagepass-params-track` on
+   * the params script tag (comma or space separated).
    */
   track: (...names: string[]) => void;
 }
@@ -40,7 +42,9 @@ export interface StagepassParamsAPI {
 declare module '@stagepass/loader' {
   interface StagepassAPI {
     /**
-     * UTM / click-id helpers (`params` module). Not part of `all.min.js`.
+     * UTM helpers (`params` module). Not part of `all.min.js`.
+     * Click-ids (`gclid`, `fbclid`, `msclkid`) are opt-in via `track(...)`
+     * or `data-stagepass-params-track` on the params script tag.
      * Does not store anything on the device.
      * @example
      * if (sp.params) {
