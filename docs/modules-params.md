@@ -10,7 +10,7 @@ Package: `@stagepass/modules`. Script: `params.min.js`.
 <script src="https://cdn.stagepass.one/modules@2/params.min.js"></script>
 ```
 
-Click-ids on the script tag (comma or space separated; empty or unknown tokens are ignored):
+Click-ids on the script tag (comma or space separated; empty tokens are ignored, any other name is tracked like `track()`):
 
 ```html
 <script

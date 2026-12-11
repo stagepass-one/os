@@ -74,10 +74,32 @@ function stubCurrentScript(el: HTMLScriptElement | null): () => void {
   };
 }
 
+/** Force `new URLSearchParams(location.search)` to throw so search() uses its catch. */
+function stubSearchThrow(): { restore: () => void; emptyConstructs: () => number } {
+  const Native = globalThis.URLSearchParams;
+  let emptyConstructs = 0;
+  globalThis.URLSearchParams = class extends Native {
+    constructor(...args: ConstructorParameters<typeof Native>) {
+      if (args.length > 0) {
+        throw new Error('URLSearchParams failed');
+      }
+      emptyConstructs++;
+      super();
+    }
+  } as typeof URLSearchParams;
+  return {
+    restore: () => {
+      globalThis.URLSearchParams = Native;
+    },
+    emptyConstructs: () => emptyConstructs,
+  };
+}
+
 describe('Params module', () => {
   let restoreReady: (() => void) | undefined;
   let restoreQuery: (() => void) | undefined;
   let restoreScript: (() => void) | undefined;
+  let restoreSearch: (() => void) | undefined;
   const NativeMO = window.MutationObserver;
   let observers: MutationObserver[] = [];
 
@@ -105,6 +127,8 @@ describe('Params module', () => {
     restoreQuery = undefined;
     restoreScript?.();
     restoreScript = undefined;
+    restoreSearch?.();
+    restoreSearch = undefined;
     for (const obs of observers) {
       try {
         obs.disconnect();
@@ -230,6 +254,22 @@ describe('Params module', () => {
       document.body.appendChild(el);
       expect(sp.params.fill()).toBe(1);
       expect(el.value).toBe('newsletter');
+    });
+
+    it('search() failure returns an empty usable URLSearchParams', async () => {
+      restoreQuery = stubQuery('?utm_source=google');
+      restoreReady = stubReadyState('loading');
+      const searchStub = stubSearchThrow();
+      restoreSearch = searchStub.restore;
+      const sp = await loadParams();
+      const empty = sp.params.all();
+      expect(searchStub.emptyConstructs()).toBeGreaterThan(0);
+      expect(empty).toEqual({});
+      expect(empty).not.toBeUndefined();
+      expect(Object.keys(empty)).toEqual([]);
+      expect(sp.params.get('utm_source')).toBeNull();
+      expect(sp.params.fill()).toBe(0);
+      expect(sp.error).not.toHaveBeenCalled();
     });
   });
 
@@ -604,6 +644,23 @@ describe('Params module', () => {
       (globalThis as any).sp = sp;
       await import('../index.ts');
       expect(sp.params).toBe(first);
+    });
+
+    it('still registers when script getAttribute throws', async () => {
+      restoreReady = stubReadyState('loading');
+      const script = document.createElement('script');
+      script.getAttribute = () => {
+        throw new Error('getAttribute failed');
+      };
+      document.head.appendChild(script);
+      restoreScript = stubCurrentScript(script);
+      const sp = await loadParams();
+      expect(sp.params).toBeDefined();
+      expect(typeof sp.params.get).toBe('function');
+      expect(typeof sp.params.all).toBe('function');
+      expect(typeof sp.params.fill).toBe('function');
+      expect(typeof sp.params.track).toBe('function');
+      expect(sp.params.get('utm_source')).toBeNull();
     });
   });
 });

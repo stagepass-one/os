@@ -155,18 +155,18 @@ if (sp.webflow) {
 API: \`ready(fn, key?)\` (\`Webflow.push\`; DOMContentLoaded fallback when Webflow.js is absent), \`reinit()\` (\`destroy\` / \`ready\` / \`ix2.init\`, each guarded), \`on('breakpoint', fn)\` (991 / 767 / 479, change only, unsubscribe), \`page(scope, fn, key?)\` (\`data-wf-page\` id or path pattern). Same handler or key registered twice runs once.`,
   params: `### Module: params (\`sp.params\`)
 
-Webflow script tag: \`https://cdn.stagepass.one/modules@2/params.min.js\` after the loader (exact pin optional: \`modules@${SNIPPET_MODULES_VERSION}/params.min.js\`). Not in \`all.min.js\`. No cookies, Web Storage, IndexedDB, or network.
+Webflow script tag: \`https://cdn.stagepass.one/modules@2/params.min.js\` after the loader (exact pin optional: \`modules@${SNIPPET_MODULES_VERSION}/params.min.js\`). Not in \`all.min.js\`. No cookies, Web Storage, IndexedDB, or network. Extra names (click-ids such as \`gclid\`, \`fbclid\`, \`msclkid\`, or any other name) only with \`data-stagepass-params-track="gclid,fbclid,msclkid"\` on that tag (comma or space separated), or \`track()\`.
 
 \`\`\`ts
 if (sp.params) {
   sp.params.get('utm_source'); // string or null
-  sp.params.all(); // { utm_source: 'google', gclid: '…' }
+  sp.params.all(); // { utm_source: 'google' }
   sp.params.track('ref');
   sp.params.fill(); // matching form fields; returns the number written
 }
 \`\`\`
 
-API: \`get(name)\`, \`all()\`, \`fill(root?)\`, \`track(...names)\`. Default tracked names: \`utm_source\`, \`utm_medium\`, \`utm_campaign\`, \`utm_term\`, \`utm_content\`, plus \`gclid\`, \`fbclid\`, \`msclkid\`. Sets \`.value\` only (never \`innerHTML\`).`,
+API: \`get(name)\`, \`all()\`, \`fill(root?)\`, \`track(...names)\`. Default tracked names: \`utm_source\`, \`utm_medium\`, \`utm_campaign\`, \`utm_term\`, \`utm_content\`. Click-ids (\`gclid\`, \`fbclid\`, \`msclkid\`) or any other name are carried only after opt-in via \`data-stagepass-params-track\` or \`track()\`. Sets \`.value\` only (never \`innerHTML\`).`,
   format: `### Module: format (\`sp.format\`)
 
 Webflow script tag: \`https://cdn.stagepass.one/modules@2/format.min.js\` after the loader (exact pin optional: \`modules@${SNIPPET_MODULES_VERSION}/format.min.js\`). Not in \`all.min.js\`. No cookies, Web Storage, IndexedDB, or network.
