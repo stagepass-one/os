@@ -13,6 +13,7 @@ export const LOCKFILE_PRIORITY = Object.freeze([
 ]);
 
 const SUPPORTED_MANAGERS = new Set(['npm', 'pnpm', 'yarn', 'bun']);
+const SAFE_SPAWN_TOKEN = /^[a-z]+$/;
 
 /**
  * @typedef {'npm'|'pnpm'|'yarn'|'bun'} PackageManager
@@ -69,15 +70,54 @@ export function resolveInstallPlan({ presentLockfiles = [], packageManagerField 
 }
 
 /**
- * Executable name for spawn without a shell.
- * On win32, npm/pnpm/yarn are `.cmd` shims; bun is `bun.exe`.
- * @param {string} manager
- * @param {NodeJS.Platform} [platform]
- * @returns {string}
+ * @typedef {object} SpawnTarget
+ * @property {string} file
+ * @property {string[]} args
+ * @property {{ windowsVerbatimArguments?: boolean }} options
  */
-export function spawnFileName(manager, platform = process.platform) {
-  if (platform !== 'win32') return manager;
-  return manager === 'bun' ? 'bun.exe' : `${manager}.cmd`;
+
+/**
+ * Reject tokens that must not reach a cmd.exe command line.
+ * Manager names are the whitelist npm|pnpm|yarn|bun; args are fixed constants
+ * such as `install`. Neither comes from user input.
+ * @param {string} manager
+ * @param {string[]} args
+ */
+function assertSafeSpawnTokens(manager, args) {
+  if (typeof manager !== 'string' || !SAFE_SPAWN_TOKEN.test(manager) || !SUPPORTED_MANAGERS.has(manager)) {
+    throw new Error(`Unsafe package manager name: ${String(manager)}`);
+  }
+  if (!Array.isArray(args) || args.some((arg) => typeof arg !== 'string' || !SAFE_SPAWN_TOKEN.test(arg))) {
+    throw new Error('Unsafe package manager argument');
+  }
+}
+
+/**
+ * Spawn target for the project package manager without a shell.
+ *
+ * On win32, npm/pnpm/yarn must run via cmd.exe (CVE-2024-27980: spawning a
+ * .cmd/.bat without a shell throws EINVAL). bun is bun.exe. Manager and args
+ * must match /^[a-z]+$/ so the cmd.exe line is never built from user input.
+ *
+ * @param {string} manager
+ * @param {string[]} args
+ * @param {NodeJS.Platform} [platform]
+ * @param {NodeJS.ProcessEnv} [env]
+ * @returns {SpawnTarget}
+ */
+export function resolveSpawnTarget(manager, args, platform = process.platform, env = process.env) {
+  assertSafeSpawnTokens(manager, args);
+  if (platform !== 'win32') {
+    return { file: manager, args, options: {} };
+  }
+  if (manager === 'bun') {
+    return { file: 'bun.exe', args, options: {} };
+  }
+  return {
+    file: env.ComSpec || 'cmd.exe',
+    args: ['/d', '/s', '/c', `"${manager} ${args.join(' ')}"`],
+    options: { windowsVerbatimArguments: true },
+  };
 }
 
 /**

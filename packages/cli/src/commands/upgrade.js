@@ -44,7 +44,7 @@ import {
   lockfileChoiceNote,
   lockfileOutOfSyncLines,
   resolveInstallPlan,
-  spawnFileName,
+  resolveSpawnTarget,
 } from '../lib/lockfile.js';
 
 const STAGEPASS_SCOPE = '@stagepass/';
@@ -632,6 +632,7 @@ export async function upgrade(options = {}, deps = {}) {
       fse,
       log,
       verbose: options.verbose === true,
+      platform: deps.platform || process.platform,
     });
   }
 
@@ -657,9 +658,10 @@ export async function upgrade(options = {}, deps = {}) {
  * @param {typeof fs} params.fse
  * @param {(msg?: string) => void} params.log
  * @param {boolean} params.verbose
+ * @param {NodeJS.Platform} [params.platform]
  * @returns {Promise<number>}
  */
-export async function runUpgradeInstall({ cwd, pkg, skipInstall, spawn, fse, log, verbose }) {
+export async function runUpgradeInstall({ cwd, pkg, skipInstall, spawn, fse, log, verbose, platform = process.platform }) {
   const presentLockfiles = await listPresentLockfiles(cwd, (filePath) => fse.pathExists(filePath));
   const plan = resolveInstallPlan({
     presentLockfiles,
@@ -679,11 +681,13 @@ export async function runUpgradeInstall({ cwd, pkg, skipInstall, spawn, fse, log
   if (choice) log(chalk.dim(choice));
 
   try {
-    const result = await spawn(spawnFileName(plan.manager), plan.args, {
+    const target = resolveSpawnTarget(plan.manager, plan.args, platform);
+    const result = await spawn(target.file, target.args, {
       cwd,
       stdio: 'inherit',
-      shell: false,
       env: process.env,
+      ...target.options,
+      shell: false,
     });
     const code = typeof result?.code === 'number' ? result.code : 1;
     if (code !== 0) {

@@ -13,6 +13,7 @@ import { spawn as nodeSpawn } from 'node:child_process';
 /**
  * Spawn without a shell. Forwards stdio by default.
  * Always forces shell:false after spreading options so callers cannot enable a shell.
+ * Other options (including windowsVerbatimArguments) are passed through.
  * @type {SpawnFn}
  */
 export function defaultSpawn(command, args = [], options = {}) {

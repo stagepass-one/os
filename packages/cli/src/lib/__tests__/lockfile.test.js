@@ -7,7 +7,7 @@ import {
   lockfileOutOfSyncLines,
   parsePackageManagerField,
   resolveInstallPlan,
-  spawnFileName,
+  resolveSpawnTarget,
 } from '../lockfile.js';
 
 describe('parsePackageManagerField', () => {
@@ -110,18 +110,65 @@ describe('listPresentLockfiles', () => {
   });
 });
 
-describe('spawnFileName', () => {
-  it('keeps the manager name on posix', () => {
-    expect(spawnFileName('npm', 'darwin')).toBe('npm');
-    expect(spawnFileName('pnpm', 'linux')).toBe('pnpm');
-    expect(spawnFileName('bun', 'darwin')).toBe('bun');
+describe('resolveSpawnTarget', () => {
+  it('keeps the manager name and args on linux and darwin', () => {
+    expect(resolveSpawnTarget('npm', ['install'], 'darwin')).toEqual({
+      file: 'npm',
+      args: ['install'],
+      options: {},
+    });
+    expect(resolveSpawnTarget('pnpm', ['install'], 'linux')).toEqual({
+      file: 'pnpm',
+      args: ['install'],
+      options: {},
+    });
+    expect(resolveSpawnTarget('yarn', ['install'], 'linux')).toEqual({
+      file: 'yarn',
+      args: ['install'],
+      options: {},
+    });
+    expect(resolveSpawnTarget('bun', ['install'], 'darwin')).toEqual({
+      file: 'bun',
+      args: ['install'],
+      options: {},
+    });
   });
 
-  it('uses win32 shims', () => {
-    expect(spawnFileName('npm', 'win32')).toBe('npm.cmd');
-    expect(spawnFileName('pnpm', 'win32')).toBe('pnpm.cmd');
-    expect(spawnFileName('yarn', 'win32')).toBe('yarn.cmd');
-    expect(spawnFileName('bun', 'win32')).toBe('bun.exe');
+  it('wraps npm, pnpm, and yarn in cmd.exe on win32', () => {
+    const env = { ComSpec: 'C:\\Windows\\System32\\cmd.exe' };
+    for (const manager of ['npm', 'pnpm', 'yarn']) {
+      expect(resolveSpawnTarget(manager, ['install'], 'win32', env)).toEqual({
+        file: 'C:\\Windows\\System32\\cmd.exe',
+        args: ['/d', '/s', '/c', `"${manager} install"`],
+        options: { windowsVerbatimArguments: true },
+      });
+    }
+  });
+
+  it('falls back to cmd.exe when ComSpec is unset', () => {
+    expect(resolveSpawnTarget('npm', ['install'], 'win32', {})).toMatchObject({
+      file: 'cmd.exe',
+      args: ['/d', '/s', '/c', '"npm install"'],
+      options: { windowsVerbatimArguments: true },
+    });
+  });
+
+  it('spawns bun.exe directly on win32', () => {
+    expect(resolveSpawnTarget('bun', ['install'], 'win32')).toEqual({
+      file: 'bun.exe',
+      args: ['install'],
+      options: {},
+    });
+  });
+
+  it('rejects manager or args that are not /^[a-z]+$/', () => {
+    expect(() => resolveSpawnTarget('npm.cmd', ['install'], 'win32')).toThrow(/Unsafe package manager name/);
+    expect(() => resolveSpawnTarget('npm && calc', ['install'], 'linux')).toThrow(/Unsafe package manager name/);
+    expect(() => resolveSpawnTarget('NPM', ['install'], 'linux')).toThrow(/Unsafe package manager name/);
+    expect(() => resolveSpawnTarget('cmd', ['install'], 'win32')).toThrow(/Unsafe package manager name/);
+    expect(() => resolveSpawnTarget('npm', ['install;rm'], 'linux')).toThrow(/Unsafe package manager argument/);
+    expect(() => resolveSpawnTarget('npm', ['-h'], 'darwin')).toThrow(/Unsafe package manager argument/);
+    expect(() => resolveSpawnTarget('npm', ['install extra'], 'win32')).toThrow(/Unsafe package manager argument/);
   });
 });
 

@@ -7,9 +7,30 @@ import {
   findStagepassDeps,
   resolvePackageTarget,
   resolveUpgradeTargets,
+  runUpgradeInstall,
   upgrade,
 } from '../upgrade.js';
-import { spawnFileName } from '../../lib/lockfile.js';
+import { resolveSpawnTarget } from '../../lib/lockfile.js';
+
+/**
+ * Expected spawn(file, args, options) for a package-manager install.
+ * @param {string} manager
+ * @param {object} [opts]
+ * @param {string} [opts.cwd]
+ * @param {NodeJS.Platform} [opts.platform]
+ */
+function expectedInstallSpawn(manager, { cwd, platform } = {}) {
+  const target = resolveSpawnTarget(manager, ['install'], platform);
+  return [
+    target.file,
+    target.args,
+    expect.objectContaining({
+      ...(cwd ? { cwd } : {}),
+      shell: false,
+      ...target.options,
+    }),
+  ];
+}
 
 describe('upgrade helpers', () => {
   it('finds @stagepass/* in dependencies and devDependencies', () => {
@@ -123,11 +144,7 @@ describe('upgrade command', () => {
     expect(code).toBe(0);
     expect(exec).not.toHaveBeenCalled();
     expect(spawn).toHaveBeenCalledTimes(1);
-    expect(spawn).toHaveBeenCalledWith(
-      spawnFileName('npm'),
-      ['install'],
-      expect.objectContaining({ cwd: dir, stdio: 'inherit', shell: false })
-    );
+    expect(spawn).toHaveBeenCalledWith(...expectedInstallSpawn('npm', { cwd: dir }));
     const pkg = await fsx.readJson(path.join(dir, 'package.json'));
     expect(pkg.devDependencies['@stagepass/loader']).toBe('^2.2.0');
     expect(pkg.devDependencies['@stagepass/modules']).toBe('^2.2.0');
@@ -997,11 +1014,7 @@ describe('upgrade: lockfile auto-install', () => {
     const spawn = vi.fn(async () => ({ code: 0 }));
     expect(await upgrade({ skipSite: true, yes: true }, deps(logs, { spawn }))).toBe(0);
     expect(spawn).toHaveBeenCalledTimes(1);
-    expect(spawn).toHaveBeenCalledWith(
-      spawnFileName('npm'),
-      ['install'],
-      expect.objectContaining({ cwd: dir, stdio: 'inherit', shell: false })
-    );
+    expect(spawn).toHaveBeenCalledWith(...expectedInstallSpawn('npm', { cwd: dir }));
     const out = logs.join('\n');
     expect(out).toContain('npm install');
     expect(out).toContain('Using package-lock.json');
@@ -1019,11 +1032,7 @@ describe('upgrade: lockfile auto-install', () => {
     const spawn = vi.fn(async () => ({ code: 0 }));
     const logs = [];
     expect(await upgrade({ skipSite: true, yes: true }, deps(logs, { spawn }))).toBe(0);
-    expect(spawn).toHaveBeenCalledWith(
-      spawnFileName('pnpm'),
-      ['install'],
-      expect.objectContaining({ cwd: dir, shell: false })
-    );
+    expect(spawn).toHaveBeenCalledWith(...expectedInstallSpawn('pnpm', { cwd: dir }));
     expect(logs.join('\n')).toContain('pnpm install');
   });
 
@@ -1034,7 +1043,7 @@ describe('upgrade: lockfile auto-install', () => {
     const spawn = vi.fn(async () => ({ code: 0 }));
     const logs = [];
     expect(await upgrade({ skipSite: true, yes: true }, deps(logs, { spawn }))).toBe(0);
-    expect(spawn).toHaveBeenCalledWith(spawnFileName('npm'), ['install'], expect.any(Object));
+    expect(spawn).toHaveBeenCalledWith(...expectedInstallSpawn('npm', { cwd: dir }));
     expect(logs.join('\n')).toContain('Using package-lock.json (also found yarn.lock).');
   });
 
@@ -1085,7 +1094,7 @@ describe('upgrade: lockfile auto-install', () => {
     const spawn = vi.fn(async () => ({ code: 17 }));
     const logs = [];
     expect(await upgrade({ skipSite: true, yes: true }, deps(logs, { spawn }))).toBe(1);
-    expect(spawn).toHaveBeenCalledWith(spawnFileName('yarn'), ['install'], expect.any(Object));
+    expect(spawn).toHaveBeenCalledWith(...expectedInstallSpawn('yarn', { cwd: dir }));
     const out = logs.join('\n');
     expect(out).toContain('lockfile is out of sync');
     expect(out).toContain('Run: yarn install');
@@ -1103,7 +1112,7 @@ describe('upgrade: lockfile auto-install', () => {
     });
     const logs = [];
     expect(await upgrade({ skipSite: true, yes: true }, deps(logs, { spawn }))).toBe(1);
-    expect(spawn).toHaveBeenCalledWith(spawnFileName('bun'), ['install'], expect.any(Object));
+    expect(spawn).toHaveBeenCalledWith(...expectedInstallSpawn('bun', { cwd: dir }));
     const out = logs.join('\n');
     expect(out).toContain('lockfile is out of sync');
     expect(out).toContain('Run: bun install');
@@ -1117,7 +1126,88 @@ describe('upgrade: lockfile auto-install', () => {
     const spawn = vi.fn(async () => ({ code: 0 }));
     const logs = [];
     expect(await upgrade({ skipSite: true, yes: true }, deps(logs, { spawn }))).toBe(0);
-    expect(spawn).toHaveBeenCalledWith(spawnFileName('pnpm'), ['install'], expect.any(Object));
+    expect(spawn).toHaveBeenCalledWith(...expectedInstallSpawn('pnpm', { cwd: dir }));
     expect(logs.join('\n')).toContain('pnpm install');
+  });
+
+  it('spawns npm via cmd.exe on win32 with /d /s /c and windowsVerbatimArguments', async () => {
+    await writeProject();
+    await fsx.writeFile(path.join(dir, 'package-lock.json'), '{}\n');
+    const spawn = vi.fn(async () => ({ code: 0 }));
+    const logs = [];
+    expect(await upgrade({ skipSite: true, yes: true }, deps(logs, { spawn, platform: 'win32' }))).toBe(0);
+    expect(spawn).toHaveBeenCalledWith(...expectedInstallSpawn('npm', { cwd: dir, platform: 'win32' }));
+    expect(spawn.mock.calls[0][1]).toEqual(['/d', '/s', '/c', '"npm install"']);
+    expect(spawn.mock.calls[0][2]).toEqual(
+      expect.objectContaining({ shell: false, windowsVerbatimArguments: true })
+    );
+    expect(logs.join('\n')).toContain('Syncing lockfile with npm install');
+  });
+
+  it('spawns pnpm and yarn via cmd.exe on win32', async () => {
+    await writeProject();
+    await fsx.writeFile(path.join(dir, 'pnpm-lock.yaml'), 'lockfileVersion: 9\n');
+    const spawn = vi.fn(async () => ({ code: 0 }));
+    expect(await upgrade({ skipSite: true, yes: true }, deps([], { spawn, platform: 'win32' }))).toBe(0);
+    expect(spawn).toHaveBeenCalledWith(...expectedInstallSpawn('pnpm', { cwd: dir, platform: 'win32' }));
+
+    await fsx.remove(path.join(dir, 'pnpm-lock.yaml'));
+    await fsx.writeFile(path.join(dir, 'yarn.lock'), '# yarn\n');
+    await fsx.writeJson(
+      path.join(dir, 'package.json'),
+      { name: 'app', devDependencies: { '@stagepass/loader': '^2.0.0' } },
+      { spaces: 2 }
+    );
+    spawn.mockClear();
+    expect(await upgrade({ skipSite: true, yes: true }, deps([], { spawn, platform: 'win32' }))).toBe(0);
+    expect(spawn).toHaveBeenCalledWith(...expectedInstallSpawn('yarn', { cwd: dir, platform: 'win32' }));
+  });
+
+  it('spawns bun.exe directly on win32', async () => {
+    await writeProject();
+    await fsx.writeFile(path.join(dir, 'bun.lock'), '{}\n');
+    const spawn = vi.fn(async () => ({ code: 0 }));
+    expect(await upgrade({ skipSite: true, yes: true }, deps([], { spawn, platform: 'win32' }))).toBe(0);
+    expect(spawn).toHaveBeenCalledWith('bun.exe', ['install'], expect.objectContaining({ cwd: dir, shell: false }));
+    expect(spawn.mock.calls[0][2].windowsVerbatimArguments).toBeUndefined();
+  });
+
+  it('keeps linux and darwin spawn targets as the manager name', async () => {
+    await writeProject();
+    await fsx.writeFile(path.join(dir, 'package-lock.json'), '{}\n');
+    const spawn = vi.fn(async () => ({ code: 0 }));
+    expect(await upgrade({ skipSite: true, yes: true }, deps([], { spawn, platform: 'linux' }))).toBe(0);
+    expect(spawn).toHaveBeenCalledWith('npm', ['install'], expect.objectContaining({ cwd: dir, shell: false }));
+    spawn.mockClear();
+    await fsx.writeJson(
+      path.join(dir, 'package.json'),
+      { name: 'app', devDependencies: { '@stagepass/loader': '^2.0.0' } },
+      { spaces: 2 }
+    );
+    expect(await upgrade({ skipSite: true, yes: true }, deps([], { spawn, platform: 'darwin' }))).toBe(0);
+    expect(spawn).toHaveBeenCalledWith('npm', ['install'], expect.objectContaining({ cwd: dir, shell: false }));
+  });
+
+  it('runUpgradeInstall uses the spawn helper and keeps the human-facing command', async () => {
+    const spawn = vi.fn(async () => ({ code: 0 }));
+    const logs = [];
+    const fse = {
+      pathExists: async (filePath) => path.basename(filePath) === 'package-lock.json',
+    };
+    const code = await runUpgradeInstall({
+      cwd: dir,
+      pkg: {},
+      skipInstall: false,
+      spawn,
+      fse,
+      log: (m) => logs.push(String(m ?? '')),
+      verbose: false,
+      platform: 'win32',
+    });
+    expect(code).toBe(0);
+    expect(spawn).toHaveBeenCalledWith(...expectedInstallSpawn('npm', { cwd: dir, platform: 'win32' }));
+    expect(logs.join('\n')).toContain('npm install');
+    expect(logs.join('\n')).not.toContain('npm.cmd');
+    expect(logs.join('\n')).not.toContain('cmd.exe');
   });
 });
