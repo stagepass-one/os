@@ -174,9 +174,12 @@
       }
     }
 
-    const autoLinks =
-      !!moduleScript &&
-      moduleScript.getAttribute('data-stagepass-params-links') === 'true';
+    let autoLinks = false;
+    try {
+      autoLinks =
+        !!moduleScript &&
+        moduleScript.getAttribute('data-stagepass-params-links') === 'true';
+    } catch (_) {}
 
     function decorate(el: Element, values: Record<string, string>): boolean {
       if (el.hasAttribute('download') || el.hasAttribute('data-sp-params-skip')) {

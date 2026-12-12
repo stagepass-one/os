@@ -960,5 +960,22 @@ describe('Params module', () => {
       expect(typeof sp.params.track).toBe('function');
       expect(sp.params.get('utm_source')).toBeNull();
     });
+
+    it('leaves auto-links off when script getAttribute throws and still exposes links()', async () => {
+      restoreQuery = stubQuery('?utm_source=a');
+      restoreReady = stubReadyState('loading');
+      const script = document.createElement('script');
+      script.getAttribute = () => {
+        throw new Error('getAttribute failed');
+      };
+      document.head.appendChild(script);
+      restoreScript = stubCurrentScript(script);
+      const sp = await loadParams();
+      expect(typeof sp.params.links).toBe('function');
+      const el = anchor('/pricing');
+      document.body.appendChild(el);
+      await new Promise((r) => setTimeout(r, 30));
+      expect(el.getAttribute('href')).toBe('/pricing');
+    });
   });
 });
