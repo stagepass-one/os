@@ -19,6 +19,7 @@ import { isPidAlive } from './dev-port.js';
 import { isMacOS } from './platform.js';
 import {
   CHROME_LNA_HINT,
+  DISABLE_URL_PARAM_HINT,
   findUnpinnedCdnSnippets,
   RECOMMENDED_CDN_SNIPPETS,
   scanProjectUnpinnedCdn,
@@ -626,6 +627,7 @@ export async function runDoctor(opts = {}) {
   }
 
   hints.push(CHROME_LNA_HINT);
+  hints.push(DISABLE_URL_PARAM_HINT);
 
   // Current project folder: declared modules vs. live site (read-only GET)
   if (opts.projectChecks !== false) {

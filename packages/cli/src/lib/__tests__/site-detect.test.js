@@ -234,6 +234,14 @@ describe('parseStagepassScripts (self-hosted)', () => {
     expect(r.modules).toEqual([]);
   });
 
+  it('matches renamed file with only data-stagepass-disable-url-param (#33)', () => {
+    const r = parseStagepassScripts(
+      '<script src="/js/sp-runtime.js" data-stagepass-disable-url-param="true"></script>'
+    );
+    expect(r.loader).toEqual({ version: 'latest', cdn: 'self' });
+    expect(r.modules).toEqual([]);
+  });
+
   it('matches node_modules/@stagepass paths', () => {
     const r = parseStagepassScripts(
       '<script src="/node_modules/@stagepass/modules/dist/all.min.js"></script>'

@@ -78,6 +78,10 @@ const LOADER_SECTION = `### Loader API (always available)
 | \`sp.on('theme', fn)\` | unsubscribe \`() => void\` | payload \`{ preferred, current }\` on color scheme changes |
 | \`sp.on('session', fn)\` | unsubscribe \`() => void\` | payload \`{ active, domain, swap, debug }\` |
 | \`sp.use(name, version, factory)\` | \`boolean\` | module registration (used by @stagepass/modules, not needed in app code) |
+| \`sp.connect(domain)\` | \`boolean\` | start a session (same values as \`?stagepass=\`, including \`debug\`); reloads on success; invalid input warns and returns \`false\` |
+| \`sp.disconnect()\` | \`boolean\` | end the session and reload |
+
+\`data-stagepass-disable-url-param="true"\` on the loader tag (or \`window.stagepassDisableUrlParam = true\` before it) stops \`?stagepass=\` from starting a session. \`sp.connect\` / \`sp.disconnect\` stay available.
 
 \`\`\`ts
 if (sp.is('local')) sp.log('running against the local dev server');

@@ -1,4 +1,5 @@
 import fs from 'fs-extra';
+import { spawn as nodeSpawn } from 'node:child_process';
 import { createRequire } from 'node:module';
 import chalk from 'chalk';
 import { defaultExec } from '../lib/exec.js';
@@ -9,6 +10,96 @@ import { ensurePhpFpm } from '../lib/php-fpm.js';
 import { notifyMac } from '../lib/notify.js';
 
 const CLI_VERSION = createRequire(import.meta.url)('../../package.json').version;
+
+/** Bytes of Caddy stdio kept for permanent-failure classification (#241). */
+const CADDY_OUTPUT_TAIL_BYTES = 16 * 1024;
+
+/**
+ * @param {Buffer|string} chunk
+ * @returns {string}
+ */
+function chunkToString(chunk) {
+  return Buffer.isBuffer(chunk) ? chunk.toString('utf8') : String(chunk);
+}
+
+/**
+ * @param {string} tail
+ * @param {Buffer|string} chunk
+ * @param {number} maxBytes
+ * @returns {string}
+ */
+function appendTail(tail, chunk, maxBytes) {
+  const next = tail + chunkToString(chunk);
+  return next.length > maxBytes ? next.slice(-maxBytes) : next;
+}
+
+/**
+ * Run Caddy in the foreground with piped stdio.
+ * Tees output to this process so LaunchAgent log redirects still capture it,
+ * and keeps a bounded tail so bind/permission errors can be classified.
+ * `stdio: 'inherit'` leaves `err.stderr` empty (#241).
+ *
+ * @param {string} file
+ * @param {string[]} fileArgs
+ * @param {object} [options]
+ * @param {typeof nodeSpawn} [options.spawn]
+ * @param {{ write: (chunk: Buffer|string) => unknown }} [options.stdout]
+ * @param {{ write: (chunk: Buffer|string) => unknown }} [options.stderr]
+ * @param {number} [options.maxTailBytes]
+ * @returns {Promise<{ stdout: string, stderr: string, code: number }>}
+ */
+export function runCaddyForeground(file, fileArgs, options = {}) {
+  const spawnFn = options.spawn || nodeSpawn;
+  const out = options.stdout || process.stdout;
+  const errOut = options.stderr || process.stderr;
+  const maxTailBytes = options.maxTailBytes || CADDY_OUTPUT_TAIL_BYTES;
+
+  return new Promise((resolve, reject) => {
+    const child = spawnFn(file, fileArgs, {
+      stdio: ['ignore', 'pipe', 'pipe'],
+      shell: false,
+    });
+
+    let tail = '';
+    let settled = false;
+    const onData = (stream) => (chunk) => {
+      tail = appendTail(tail, chunk, maxTailBytes);
+      if (stream && typeof stream.write === 'function') {
+        stream.write(chunk);
+      }
+    };
+
+    child.stdout?.on('data', onData(out));
+    child.stderr?.on('data', onData(errOut));
+
+    child.on('error', (error) => {
+      if (settled) return;
+      settled = true;
+      const wrapped = /** @type {Error & { code?: string|number, stderr?: string }} */ (
+        new Error(error.message || String(error))
+      );
+      wrapped.code = /** @type {NodeJS.ErrnoException} */ (error).code;
+      wrapped.stderr = tail;
+      reject(wrapped);
+    });
+
+    child.on('close', (code, signal) => {
+      if (settled) return;
+      settled = true;
+      if (code === 0) {
+        resolve({ stdout: '', stderr: tail, code: 0 });
+        return;
+      }
+      const err = /** @type {Error & { code?: string|number, signal?: string, stderr?: string }} */ (
+        new Error(`Command failed: ${file} ${fileArgs.join(' ')}`)
+      );
+      err.code = code == null ? signal || 1 : code;
+      err.signal = signal || undefined;
+      err.stderr = tail;
+      reject(err);
+    });
+  });
+}
 
 /**
  * Detect bind / permission failures that will not self-heal on immediate restart.
@@ -107,6 +198,7 @@ export async function runNonInteractiveCertsCheck(ctx) {
  * @param {object} [options]
  * @param {import('../lib/exec.js').ExecFn} [options.exec]
  * @param {(file: string, args: string[], opts?: object) => Promise<unknown>} [options.runForeground]
+ * @param {typeof nodeSpawn} [options.spawn]
  * @param {(msg: string) => void} [options.log]
  * @param {(ctx: object) => Promise<void>} [options.runNonInteractiveCertsCheck]
  * @param {typeof runCertsCheck} [options.runCertsCheck]
@@ -207,10 +299,10 @@ export async function daemon(options = {}) {
 
   const runForeground =
     options.runForeground ||
-    (async (file, fileArgs) => {
-      // Inherit stdio so LaunchAgent log redirects capture Caddy output.
-      return exec(file, fileArgs, { stdio: 'inherit' });
-    });
+    ((file, fileArgs) =>
+      runCaddyForeground(file, fileArgs, {
+        spawn: options.spawn,
+      }));
 
   try {
     await runForeground('caddy', args);
