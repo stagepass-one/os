@@ -63,6 +63,7 @@ describe('upgrade scripts/build.mjs', { timeout: 30_000 }, () => {
       detectSite: vi.fn(async () => {
         throw new Error('detectSite must not be called');
       }),
+      spawn: vi.fn(async () => ({ code: 0 })),
       ...extra,
     };
   }

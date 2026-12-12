@@ -38,6 +38,14 @@ import {
   planBuildScriptUpgrade,
 } from '../lib/build-script-upgrade.js';
 import { planHtaccessUpgrade } from '../lib/htaccess-upgrade.js';
+import { defaultSpawn } from '../lib/spawn.js';
+import {
+  listPresentLockfiles,
+  lockfileChoiceNote,
+  lockfileOutOfSyncLines,
+  resolveInstallPlan,
+  spawnFileName,
+} from '../lib/lockfile.js';
 
 const STAGEPASS_SCOPE = '@stagepass/';
 
@@ -188,7 +196,7 @@ function packageHas(pkg, name) {
 /**
  * Add type packages the project does not already depend on.
  * Loader is always required. `@stagepass/modules` only when the declared list is non-empty.
- * Does not run npm install.
+ * Does not run the package manager (the upgrade command syncs the lockfile after writing).
  * @param {object} pkg
  * @param {string[]} modules normalized declared list
  * @param {Record<string, string>} specs name to version spec
@@ -227,9 +235,12 @@ export function ensureTypeDevDependencies(pkg, modules, specs) {
  * It does not copy `api/` when that boilerplate is missing.
  * `AGENTS.stagepass.md` and the printed Webflow snippets share one sanitized
  * loader pin and the CDN recorded in `stagepass.json` (`stagepass` when missing).
+ * After a real `package.json` write (not `--dry-run`), runs the matching
+ * package manager so the lockfile stays in sync. Pass `--no-install` to skip.
  *
  * @param {object} [options]
  * @param {boolean} [options.dryRun]
+ * @param {boolean} [options.install] false when `--no-install` (default: run install)
  * @param {string} [options.version]
  * @param {string} [options.site] live Webflow host to detect modules from
  * @param {string} [options.siteModules] none | all | comma list
@@ -239,6 +250,7 @@ export function ensureTypeDevDependencies(pkg, modules, specs) {
  * @param {typeof fs} [deps.fs]
  * @param {string} [deps.cwd]
  * @param {import('../lib/exec.js').ExecFn} [deps.exec]
+ * @param {import('../lib/spawn.js').SpawnFn} [deps.spawn]
  * @param {(name: string) => Promise<{ distTags: Record<string, string>, versions: string[] } | null>} [deps.fetchPublished]
  * @param {(msg?: string) => void} [deps.log]
  * @returns {Promise<number>} exit code
@@ -609,8 +621,20 @@ export async function upgrade(options = {}, deps = {}) {
 
   printWebflowSnippets(snippets, log);
 
-  log(chalk.bold('\nNext step (not run automatically):'));
-  log('  npm install');
+  const pkgChanged = changes.length > 0 || added.length > 0;
+  let exitCode = 0;
+  if (!options.dryRun && pkgChanged) {
+    exitCode = await runUpgradeInstall({
+      cwd,
+      pkg: next,
+      skipInstall: options.install === false,
+      spawn: deps.spawn || defaultSpawn,
+      fse,
+      log,
+      verbose: options.verbose === true,
+    });
+  }
+
   const typesTouched =
     added.length > 0 ||
     plan.writes.some(
@@ -618,5 +642,60 @@ export async function upgrade(options = {}, deps = {}) {
     );
   if (typesTouched) log('  TypeScript: Restart TS Server');
 
+  return exitCode;
+}
+
+/**
+ * Run (or skip) the project package manager after package.json was written.
+ * Failures leave package.json as written and return a non-zero exit code.
+ *
+ * @param {object} params
+ * @param {string} params.cwd
+ * @param {object} params.pkg written package.json object
+ * @param {boolean} params.skipInstall
+ * @param {import('../lib/spawn.js').SpawnFn} params.spawn
+ * @param {typeof fs} params.fse
+ * @param {(msg?: string) => void} params.log
+ * @param {boolean} params.verbose
+ * @returns {Promise<number>}
+ */
+export async function runUpgradeInstall({ cwd, pkg, skipInstall, spawn, fse, log, verbose }) {
+  const presentLockfiles = await listPresentLockfiles(cwd, (filePath) => fse.pathExists(filePath));
+  const plan = resolveInstallPlan({
+    presentLockfiles,
+    packageManagerField: pkg.packageManager,
+  });
+  const choice = lockfileChoiceNote(plan);
+
+  if (skipInstall) {
+    if (plan.lockfile) {
+      log(chalk.yellow(`\n${lockfileOutOfSyncLines(plan.command).join('\n')}`));
+      if (choice) log(chalk.yellow(choice));
+    }
+    return 0;
+  }
+
+  log(chalk.bold(`\nSyncing lockfile with ${plan.command}`));
+  if (choice) log(chalk.dim(choice));
+
+  try {
+    const result = await spawn(spawnFileName(plan.manager), plan.args, {
+      cwd,
+      stdio: 'inherit',
+      shell: false,
+      env: process.env,
+    });
+    const code = typeof result?.code === 'number' ? result.code : 1;
+    if (code !== 0) {
+      log(chalk.yellow(lockfileOutOfSyncLines(plan.command).join('\n')));
+      return 1;
+    }
+  } catch (err) {
+    log(chalk.yellow(lockfileOutOfSyncLines(plan.command).join('\n')));
+    if (verbose && err instanceof Error && err.stack) log(err.stack);
+    return 1;
+  }
+
+  log(chalk.green(`Synced lockfile with ${plan.command}.`));
   return 0;
 }

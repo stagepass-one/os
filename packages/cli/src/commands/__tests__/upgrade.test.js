@@ -9,6 +9,7 @@ import {
   resolveUpgradeTargets,
   upgrade,
 } from '../upgrade.js';
+import { spawnFileName } from '../../lib/lockfile.js';
 
 describe('upgrade helpers', () => {
   it('finds @stagepass/* in dependencies and devDependencies', () => {
@@ -95,6 +96,7 @@ describe('upgrade command', () => {
     detectSite: vi.fn(async () => {
       throw new Error('detectSite must not be called');
     }),
+    spawn: vi.fn(async () => ({ code: 0 })),
     ...extra,
   });
 
@@ -112,13 +114,20 @@ describe('upgrade command', () => {
     if (agents != null) await fsx.writeFile(path.join(dir, 'AGENTS.md'), agents);
   }
 
-  it('writes package.json, stagepass.json, AGENTS.md and types; never installs', async () => {
+  it('writes package.json, stagepass.json, AGENTS.md and types, then runs npm install', async () => {
     await oldStyleProject({ modulesDep: true });
     const logs = [];
     const exec = vi.fn();
-    const code = await upgrade({ siteModules: 'cookies' }, baseDeps(logs, { exec }));
+    const spawn = vi.fn(async () => ({ code: 0 }));
+    const code = await upgrade({ siteModules: 'cookies' }, baseDeps(logs, { exec, spawn }));
     expect(code).toBe(0);
     expect(exec).not.toHaveBeenCalled();
+    expect(spawn).toHaveBeenCalledTimes(1);
+    expect(spawn).toHaveBeenCalledWith(
+      spawnFileName('npm'),
+      ['install'],
+      expect.objectContaining({ cwd: dir, stdio: 'inherit', shell: false })
+    );
     const pkg = await fsx.readJson(path.join(dir, 'package.json'));
     expect(pkg.devDependencies['@stagepass/loader']).toBe('^2.2.0');
     expect(pkg.devDependencies['@stagepass/modules']).toBe('^2.2.0');
@@ -140,6 +149,7 @@ describe('upgrade command', () => {
     expect(ts.include).toEqual(['src']);
     const out = logs.join('\n');
     expect(out).toContain('npm install');
+    expect(out).not.toContain('not run automatically');
     expect(out).toContain('cdn.stagepass.one/modules@2/cookies.min.js');
     expect(out).not.toContain('inject.min.js');
     expect(out).toContain('https://YOUR-PRODUCTION-URL/js/main.js');
@@ -457,6 +467,7 @@ describe('upgrade: editor types retrofit', () => {
     detectSite: vi.fn(async () => {
       throw new Error('detectSite must not be called');
     }),
+    spawn: vi.fn(async () => ({ code: 0 })),
   });
 
   async function writePkg(extra = {}) {
@@ -561,7 +572,7 @@ describe('upgrade: editor types retrofit', () => {
     expect(out).toContain('stagepass.d.ts:');
     expect(out).toContain('@stagepass/loader: add ^2.2.0');
     expect(out).toContain('Dry run');
-    expect(out).toContain('npm install');
+    expect(out).not.toContain('not run automatically');
     expect(out).toContain('No tsconfig.json or jsconfig.json: editors only load stagepass.d.ts as part of a project.');
   });
 
@@ -647,6 +658,7 @@ describe('upgrade: published versions only', () => {
     isTTY: false,
     loadProjects: async () => ({ projects: {} }),
     detectSite: vi.fn(),
+    spawn: vi.fn(async () => ({ code: 0 })),
   });
 
   it('repairs an unpublished exact pin to the published range and umbrella types', async () => {
@@ -784,6 +796,7 @@ describe('upgrade: snippet version pin (AC-7 / AC-14)', () => {
       isTTY: false,
       loadProjects: async () => ({ projects: {} }),
       detectSite: vi.fn(),
+      spawn: vi.fn(async () => ({ code: 0 })),
     });
     return { code, out: logs.join('\n') };
   };
@@ -913,6 +926,7 @@ describe('upgrade: change log and TypeScript hint', () => {
     detectSite: vi.fn(async () => {
       throw new Error('detectSite must not be called');
     }),
+    spawn: vi.fn(async () => ({ code: 0 })),
   });
 
   it('logs each @stagepass/* bump when the range changes, and the already-current message when it does not', async () => {
@@ -936,4 +950,174 @@ describe('upgrade: change log and TypeScript hint', () => {
     expect(out2).not.toContain('Upgrade @stagepass/* (published versions only)');
   });
 
+});
+
+describe('upgrade: lockfile auto-install', () => {
+  /** @type {string} */
+  let dir;
+  beforeEach(async () => {
+    dir = await fsx.mkdtemp(path.join(os.tmpdir(), 'sp-upgrade-lock-'));
+  });
+  afterEach(async () => {
+    await fsx.remove(dir);
+  });
+
+  const fetchPublished = async () => ({ distTags: { latest: '2.2.0' }, versions: ['2.0.0', '2.2.0'] });
+
+  /**
+   * @param {string[]} logs
+   * @param {object} [extra]
+   */
+  const deps = (logs, extra = {}) => ({
+    cwd: dir,
+    fetchPublished,
+    log: (m) => logs.push(String(m ?? '')),
+    isTTY: false,
+    loadProjects: async () => ({ projects: {} }),
+    detectSite: vi.fn(async () => {
+      throw new Error('detectSite must not be called');
+    }),
+    spawn: vi.fn(async () => ({ code: 0 })),
+    ...extra,
+  });
+
+  async function writeProject(pkgExtra = {}) {
+    await fsx.writeJson(
+      path.join(dir, 'package.json'),
+      { name: 'app', devDependencies: { '@stagepass/loader': '^2.0.0' }, ...pkgExtra },
+      { spaces: 2 }
+    );
+    await fsx.writeJson(path.join(dir, 'stagepass.json'), { name: 'app', modules: [], version: 1 });
+  }
+
+  it('runs npm install in cwd when package.json changes and package-lock.json exists', async () => {
+    await writeProject();
+    await fsx.writeFile(path.join(dir, 'package-lock.json'), '{}\n');
+    const logs = [];
+    const spawn = vi.fn(async () => ({ code: 0 }));
+    expect(await upgrade({ skipSite: true, yes: true }, deps(logs, { spawn }))).toBe(0);
+    expect(spawn).toHaveBeenCalledTimes(1);
+    expect(spawn).toHaveBeenCalledWith(
+      spawnFileName('npm'),
+      ['install'],
+      expect.objectContaining({ cwd: dir, stdio: 'inherit', shell: false })
+    );
+    const out = logs.join('\n');
+    expect(out).toContain('npm install');
+    expect(out).toContain('Using package-lock.json');
+    expect(out).toContain('Synced lockfile with npm install');
+    expect(out.indexOf('cdn.stagepass.one')).toBeLessThan(out.indexOf('Synced lockfile'));
+    expect(out).not.toContain('not run automatically');
+    expect((await fsx.readJson(path.join(dir, 'package.json'))).devDependencies['@stagepass/loader']).toBe(
+      '^2.2.0'
+    );
+  });
+
+  it('runs pnpm install when pnpm-lock.yaml is present', async () => {
+    await writeProject();
+    await fsx.writeFile(path.join(dir, 'pnpm-lock.yaml'), 'lockfileVersion: 9\n');
+    const spawn = vi.fn(async () => ({ code: 0 }));
+    const logs = [];
+    expect(await upgrade({ skipSite: true, yes: true }, deps(logs, { spawn }))).toBe(0);
+    expect(spawn).toHaveBeenCalledWith(
+      spawnFileName('pnpm'),
+      ['install'],
+      expect.objectContaining({ cwd: dir, shell: false })
+    );
+    expect(logs.join('\n')).toContain('pnpm install');
+  });
+
+  it('uses package-lock.json when several lockfiles exist and names the chosen file', async () => {
+    await writeProject();
+    await fsx.writeFile(path.join(dir, 'package-lock.json'), '{}\n');
+    await fsx.writeFile(path.join(dir, 'yarn.lock'), '# yarn\n');
+    const spawn = vi.fn(async () => ({ code: 0 }));
+    const logs = [];
+    expect(await upgrade({ skipSite: true, yes: true }, deps(logs, { spawn }))).toBe(0);
+    expect(spawn).toHaveBeenCalledWith(spawnFileName('npm'), ['install'], expect.any(Object));
+    expect(logs.join('\n')).toContain('Using package-lock.json (also found yarn.lock).');
+  });
+
+  it('--no-install does not spawn and warns with the exact command when a lockfile exists', async () => {
+    await writeProject();
+    await fsx.writeFile(path.join(dir, 'pnpm-lock.yaml'), 'lockfileVersion: 9\n');
+    const spawn = vi.fn(async () => ({ code: 0 }));
+    const logs = [];
+    expect(await upgrade({ skipSite: true, yes: true, install: false }, deps(logs, { spawn }))).toBe(0);
+    expect(spawn).not.toHaveBeenCalled();
+    const out = logs.join('\n');
+    expect(out).toContain('lockfile is out of sync');
+    expect(out).toContain('`npm ci`');
+    expect(out).toContain('frozen-lockfile');
+    expect(out).toContain('Run: pnpm install');
+    expect((await fsx.readJson(path.join(dir, 'package.json'))).devDependencies['@stagepass/loader']).toBe(
+      '^2.2.0'
+    );
+  });
+
+  it('--dry-run never spawns the package manager', async () => {
+    await writeProject();
+    await fsx.writeFile(path.join(dir, 'package-lock.json'), '{}\n');
+    const spawn = vi.fn(async () => ({ code: 0 }));
+    const logs = [];
+    const before = await fsx.readFile(path.join(dir, 'package.json'), 'utf8');
+    expect(await upgrade({ dryRun: true, skipSite: true, yes: true }, deps(logs, { spawn }))).toBe(0);
+    expect(spawn).not.toHaveBeenCalled();
+    expect(await fsx.readFile(path.join(dir, 'package.json'), 'utf8')).toBe(before);
+    expect(logs.join('\n')).not.toContain('Synced lockfile');
+    expect(logs.join('\n')).not.toContain('lockfile is out of sync');
+  });
+
+  it('does not spawn when package.json is already current', async () => {
+    await writeProject({ devDependencies: { '@stagepass/loader': '^2.2.0' } });
+    await fsx.writeFile(path.join(dir, 'package-lock.json'), '{}\n');
+    const spawn = vi.fn(async () => ({ code: 0 }));
+    const logs = [];
+    expect(await upgrade({ skipSite: true, yes: true }, deps(logs, { spawn }))).toBe(0);
+    expect(spawn).not.toHaveBeenCalled();
+    expect(logs.join('\n')).toContain('@stagepass/* already at the newest published ranges.');
+    expect(logs.join('\n')).not.toContain('Synced lockfile');
+  });
+
+  it('install non-zero exit leaves package.json written, prints the command, and exits 1', async () => {
+    await writeProject();
+    await fsx.writeFile(path.join(dir, 'yarn.lock'), '# yarn\n');
+    const spawn = vi.fn(async () => ({ code: 17 }));
+    const logs = [];
+    expect(await upgrade({ skipSite: true, yes: true }, deps(logs, { spawn }))).toBe(1);
+    expect(spawn).toHaveBeenCalledWith(spawnFileName('yarn'), ['install'], expect.any(Object));
+    const out = logs.join('\n');
+    expect(out).toContain('lockfile is out of sync');
+    expect(out).toContain('Run: yarn install');
+    expect((await fsx.readJson(path.join(dir, 'package.json'))).devDependencies['@stagepass/loader']).toBe(
+      '^2.2.0'
+    );
+  });
+
+  it('ENOENT from spawn leaves package.json written, prints the command, and exits 1', async () => {
+    await writeProject();
+    await fsx.writeFile(path.join(dir, 'bun.lock'), '{}\n');
+    const err = Object.assign(new Error('spawn bun ENOENT'), { code: 'ENOENT' });
+    const spawn = vi.fn(async () => {
+      throw err;
+    });
+    const logs = [];
+    expect(await upgrade({ skipSite: true, yes: true }, deps(logs, { spawn }))).toBe(1);
+    expect(spawn).toHaveBeenCalledWith(spawnFileName('bun'), ['install'], expect.any(Object));
+    const out = logs.join('\n');
+    expect(out).toContain('lockfile is out of sync');
+    expect(out).toContain('Run: bun install');
+    expect((await fsx.readJson(path.join(dir, 'package.json'))).devDependencies['@stagepass/loader']).toBe(
+      '^2.2.0'
+    );
+  });
+
+  it('uses packageManager when no lockfile exists', async () => {
+    await writeProject({ packageManager: 'pnpm@9.15.0' });
+    const spawn = vi.fn(async () => ({ code: 0 }));
+    const logs = [];
+    expect(await upgrade({ skipSite: true, yes: true }, deps(logs, { spawn }))).toBe(0);
+    expect(spawn).toHaveBeenCalledWith(spawnFileName('pnpm'), ['install'], expect.any(Object));
+    expect(logs.join('\n')).toContain('pnpm install');
+  });
 });

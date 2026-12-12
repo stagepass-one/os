@@ -66,7 +66,7 @@ Linked: https://my-project.sp -> /absolute/path/to/project
 | `stagepass build` | Run `npm run build` in the current project (forwards exit code). |
 | `stagepass watch` | Run `npm run watch` in the current project (forwards exit code). If Stagepass is not running, asks to start it (TTY) or prints a `stagepass start` hint (non-TTY / CI); warns with `stagepass link` when the cwd is not linked. |
 | `stagepass dev` | Like `stagepass watch`, plus live reload on the linked `.sp` domain (CSS can swap without a full reload). Same running check as watch; requires `stagepass link` (hard error if unlinked). When `stagepass.json` has `"php": true`, also watches `api/` and `.php/` (same SSE stream and debounce; ignores `.env`, `.php/.env`, `.php/rate-limit/`, logs, pid files, key and certificate files, and editor temp files). A missing folder does not stop the command. |
-| `stagepass upgrade` | Bump `@stagepass/*`, sync declared modules, `AGENTS.stagepass.md`, the short pointer in `AGENTS.md`, the Cursor rule and editor types (`types` or `stagepass.d.ts`), print Webflow snippets. Since 2.4.1, writes a missing PHP `.htaccess` when `"php": true`. |
+| `stagepass upgrade` | Bump `@stagepass/*`, sync declared modules, `AGENTS.stagepass.md`, the short pointer in `AGENTS.md`, the Cursor rule and editor types (`types` or `stagepass.d.ts`), print Webflow snippets. After a `package.json` change, runs the matching package manager so the lockfile stays in sync (`--no-install` to skip). Since 2.4.1, writes a missing PHP `.htaccess` when `"php": true`. |
 
 All commands support `-v, --verbose` where applicable.
 
@@ -196,9 +196,10 @@ Still not recognised: tags without `src`, `data-src` only, other hosts without a
 | `--skip-site` | Do not fetch the live site. |
 | `-y, --yes` | Accept the detected or existing list without asking. Also replaces an unmodified `scripts/build.mjs`, and a hand-edited `AGENTS.stagepass.md`. Required for those replacements when there is no TTY. |
 | `--dry-run` | Print every planned change; write no file. |
+| `--no-install` | Do not run the package manager after updating `package.json`. When a lockfile is present, prints a warning that `npm ci` and frozen-lockfile installs will fail until you run the matching install command. |
 | `--cursor-rule` | Write `.cursor/rules/stagepass.mdc` even when the project has no `.cursor/` directory. |
 
-`upgrade` bumps `@stagepass/*` in `package.json`, then resolves the modules list (`--site-modules`, else live detection, confirmed interactively; if the site is unreachable or no origin is known it asks; without a TTY it keeps the existing list or `[]` and prints a hint). It then syncs the project:
+`upgrade` bumps `@stagepass/*` in `package.json`, then resolves the modules list (`--site-modules`, else live detection, confirmed interactively; if the site is unreachable or no origin is known it asks; without a TTY it keeps the existing list or `[]` and prints a hint). After a real `package.json` write (not `--dry-run`), it runs the matching package manager so the lockfile stays in sync: `package-lock.json` → `npm install`, `pnpm-lock.yaml` → `pnpm install`, `yarn.lock` → `yarn install`, `bun.lock` / `bun.lockb` → `bun install`. With no lockfile it uses `packageManager` when that field names npm, pnpm, yarn, or bun, otherwise `npm install`. Several lockfiles: the first of that list wins, and the chosen file is named in the output. A failed install leaves `package.json` updated and exits non-zero. It then syncs the project:
 
 - `stagepass.json`: writes the `modules` list. Reads `cdn` (`stagepass` or `jsdelivr`; missing or unknown values use the Stagepass CDN) so `AGENTS.stagepass.md` and the printed snippets share that host and one sanitized loader pin.
 - `AGENTS.stagepass.md`: created when missing. Rewritten when the managed hash still matches and the generated text changed. A hand edit (hash mismatch, or no `stagepass:managed` header) is replaced only with `--yes` or a TTY confirmation (default yes). Without a TTY and without `--yes`, the file stays and the CLI prints a hint that names `--yes`. A second run writes nothing when the file is already current. A symlink is left unchanged.
@@ -213,13 +214,12 @@ Those two replacements (`scripts/build.mjs` when it is still a known scaffold, a
 
 ### Types in existing projects
 
-Since 2.5.0, when the editor reports `Cannot find name 'sp'` and the page still runs, run `stagepass upgrade`. CLI 2.4.1 and older only update a plain `compilerOptions.types` array. Upgrade writes `package.json` only. It does not run `npm install`.
+Since 2.5.0, when the editor reports `Cannot find name 'sp'` and the page still runs, run `stagepass upgrade`. CLI 2.4.1 and older only update a plain `compilerOptions.types` array. After a `package.json` change, upgrade runs the matching package manager so the lockfile stays in sync (`--no-install` to skip).
 
 1. `stagepass upgrade` (`--dry-run` prints the plan and writes nothing). `@stagepass/loader` is added to `devDependencies` when it is missing. `@stagepass/modules` is added only when the declared module list is not empty. A plain `tsconfig.json` or `jsconfig.json` that already has a `types` array is updated. Otherwise upgrade writes `stagepass.d.ts` (first line `// @stagepass-types`) with `/// <reference types="..." />` lines, at the project root when that path is included, or under a directory `include` already covers. A config with comments or invalid JSON is not edited. If `include` or `files` would not cover the reference file, upgrade reports that and leaves the config unchanged. A `stagepass.d.ts` without the marker is left unchanged. With no `tsconfig.json` or `jsconfig.json`, the reference file is still written at the project root. Upgrade does not create a config. Editors load `stagepass.d.ts` only as part of a project, so the command prints a note (also on `--dry-run`): add a `jsconfig.json` or `tsconfig.json` that includes your sources, for example `{"include": ["src", "stagepass.d.ts"]}`, then run `stagepass upgrade` again. A missing `stagepass.json` does not skip this step.
-2. `npm install`
-3. In the editor command palette: `TypeScript: Restart TS Server`.
+2. In the editor command palette: `TypeScript: Restart TS Server`.
 
-Every change is printed as `file: action` (unchanged files are not listed; skipped files appear as hints). `npm install` is printed, not run. Default snippets use the Stagepass CDN major alias `@2` (no jsDelivr alternative line in CLI output). With `"cdn": "jsdelivr"` the snippets use the jsDelivr major pin `@2` and an optional exact pin note. A concrete `production` host in `stagepass.json` fills footer `data-src` / `data-href`.
+Every change is printed as `file: action` (unchanged files are not listed; skipped files appear as hints). After a `package.json` change, upgrade runs `npm install` (or `pnpm` / `yarn` / `bun` when that lockfile is present). `--dry-run` does not install. `--no-install` skips the install and warns when a lockfile would be stale. Default snippets use the Stagepass CDN major alias `@2` (no jsDelivr alternative line in CLI output). With `"cdn": "jsdelivr"` the snippets use the jsDelivr major pin `@2` and an optional exact pin note. A concrete `production` host in `stagepass.json` fills footer `data-src` / `data-href`.
 
 ### Domain argument (`link` / `unlink`)
 

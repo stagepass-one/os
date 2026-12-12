@@ -69,6 +69,27 @@ describe('createProgram link options (commander)', () => {
 });
 
 describe('createProgram scaffold commands (commander)', () => {
+  it('parses upgrade --no-install as install: false (default true)', () => {
+    /** @param {string[]} argv */
+    const parseUpgrade = (argv) => {
+      let captured;
+      const program = createProgram({
+        assertPlatform: () => {},
+        upgrade: async (options) => {
+          captured = options;
+          return 0;
+        },
+      });
+      program.exitOverride();
+      program.parse(['node', 'stagepass', 'upgrade', ...argv]);
+      return captured;
+    };
+    expect(parseUpgrade(['--no-install']).install).toBe(false);
+    const dry = parseUpgrade(['--dry-run']);
+    expect(dry.install).toBe(true);
+    expect(dry.dryRun).toBe(true);
+  });
+
   it('parses upgrade --dry-run and --version (via argv rewrite)', () => {
     let captured;
     const program = createProgram({
