@@ -36,7 +36,13 @@ async function openModules(
 test.describe('modules 2.3 browser acceptance', () => {
   test.afterEach(async ({ page, context }) => {
     expect(await context.cookies()).toEqual([]);
-    if (!page.url().startsWith('https://site.test')) return;
+    let origin: string;
+    try {
+      origin = new URL(page.url()).origin;
+    } catch {
+      return;
+    }
+    if (origin !== 'https://site.test') return;
     expect(await page.evaluate(() => localStorage.length)).toBe(0);
   });
 
