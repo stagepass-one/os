@@ -678,6 +678,15 @@ describe('doctor checks (injectable exec, no keychain)', () => {
     );
   });
 
+  it('always prints the ?stagepass= opt-out hint (#33)', async () => {
+    const result = await isolatedDoctor();
+    expect(
+      result.hints.some((h) => /data-stagepass-disable-url-param="true"/.test(h))
+    ).toBe(true);
+    expect(result.hints.some((h) => /sp\.connect/.test(h))).toBe(true);
+    expect(result.hints.some((h) => /sp\.disconnect/.test(h))).toBe(true);
+  });
+
   it('exits 0 when the only issues are warnings (LaunchAgent absent)', async () => {
     const root = makeSelfSignedCertificate({ cn: 'Caddy Local Authority' });
     const now = new Date(

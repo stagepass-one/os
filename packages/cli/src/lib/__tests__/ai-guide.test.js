@@ -25,6 +25,9 @@ describe('buildGuideBody', () => {
     expect(body).toContain('modules: none');
     expect(body).toContain('sp.vars');
     expect(body).toContain('sp.on(');
+    expect(body).toContain('sp.connect(domain)');
+    expect(body).toContain('sp.disconnect()');
+    expect(body).toContain('data-stagepass-disable-url-param="true"');
     expect(body).toMatch(/Never call `sp\.<module>`/);
     for (const id of ['inject', 'cookies', 'maintenance', 'webflow', 'params', 'format']) {
       expect(body).toContain(`\`sp.${id}\`: not available; enable by`);
@@ -59,6 +62,15 @@ describe('buildGuideBody', () => {
     expect(body).not.toContain('sp.params.get');
     expect(body).not.toContain('### Module: params');
     expect(body).toContain('`sp.params`: not available');
+  });
+
+  it('params: default UTM only; click-ids via data-stagepass-params-track', () => {
+    const body = buildGuideBody(['params']);
+    expect(body).toContain("sp.params.all(); // { utm_source: 'google' }");
+    expect(body).not.toContain("gclid: '…'");
+    expect(body).not.toContain('plus `gclid`, `fbclid`, `msclkid`');
+    expect(body).toContain('data-stagepass-params-track="gclid,fbclid,msclkid"');
+    expect(body).toContain('utm_content');
   });
 
   it('lists unavailable modules even when only one module is disabled', () => {
