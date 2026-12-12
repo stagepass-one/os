@@ -8,7 +8,7 @@ Prefer the major alias `@2` (strict semver within v2; breaking changes only in a
 <script src="https://cdn.stagepass.one/loader@2"></script>
 ```
 
-jsDelivr is the documented alternative: `https://cdn.jsdelivr.net/npm/@stagepass/loader@2/dist/loader.min.js`. Exact pin example: `https://cdn.stagepass.one/loader@2.5.1/loader.min.js`.
+jsDelivr is the documented alternative: `https://cdn.jsdelivr.net/npm/@stagepass/loader@2/dist/loader.min.js`. Exact pin example: `https://cdn.stagepass.one/loader@2.5.2/loader.min.js`.
 
 ---
 
@@ -176,9 +176,9 @@ npm install -g @stagepass/cli@2
 
 ```html
 <script src="https://cdn.stagepass.one/loader@2"></script>
-<script src="https://cdn.stagepass.one/modules@2.2.2/inject.min.js"></script>
-<script src="https://cdn.stagepass.one/modules@2.2.2/cookies.min.js"></script>
-<script src="https://cdn.stagepass.one/modules@2.2.2/maintenance.min.js"></script>
+<script src="https://cdn.stagepass.one/modules@2.2.3/inject.min.js"></script>
+<script src="https://cdn.stagepass.one/modules@2.2.3/cookies.min.js"></script>
+<script src="https://cdn.stagepass.one/modules@2.2.3/maintenance.min.js"></script>
 ```
 
 Injector option `cacheBust: true` no longer appends timestamps in production; use `version: '…'` instead.
