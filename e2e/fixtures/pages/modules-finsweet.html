@@ -1,0 +1,113 @@
+<!DOCTYPE html>
+<html data-wf-page="e2e-modules-page" data-wf-site="e2e-site">
+<head>
+  <meta charset="utf-8" />
+  <title>modules finsweet</title>
+  <script>
+    (function () {
+      var queue = [];
+      window.Webflow = queue;
+      var params = new URLSearchParams(location.search);
+      window.__wf = {
+        destroyCount: 0,
+        readyCount: 0,
+        ix2InitCount: 0,
+        envCalls: [],
+        editor: params.get('editor') === '1',
+        initialized: false
+      };
+      window.__wfInit = function () {
+        if (window.__wf.initialized) return;
+        var ix2 = {
+          init: function () {
+            window.__wf.ix2InitCount += 1;
+          }
+        };
+        var pending = queue.slice();
+        window.Webflow = {
+          push: function (fn) {
+            if (typeof fn === 'function') fn();
+          },
+          destroy: function () {
+            window.__wf.destroyCount += 1;
+          },
+          ready: function () {
+            window.__wf.readyCount += 1;
+          },
+          env: function (name) {
+            window.__wf.envCalls.push(String(name));
+            return name === 'editor' ? window.__wf.editor : false;
+          },
+          require: function (name) {
+            return name === 'ix2' ? ix2 : null;
+          }
+        };
+        window.__wf.initialized = true;
+        for (var i = 0; i < pending.length; i++) {
+          if (typeof pending[i] === 'function') pending[i]();
+        }
+      };
+    })();
+  </script>
+  <script>
+    (function () {
+      var queue = [];
+      window.FinsweetAttributes = queue;
+      var hooks = [];
+      window.__fs = { afterRenderCount: 0, hooked: false };
+      window.__fsBoot = function () {
+        if (window.__fs.hooked) return;
+        window.__fs.hooked = true;
+        var instance = {
+          addHook: function (name, fn) {
+            if (name === 'afterRender' && typeof fn === 'function') hooks.push(fn);
+          }
+        };
+        for (var i = 0; i < queue.length; i++) {
+          var entry = queue[i];
+          if (entry && entry[0] === 'list' && typeof entry[1] === 'function') {
+            entry[1]([instance]);
+          }
+        }
+      };
+      window.__fsRender = function () {
+        window.__fs.afterRenderCount += 1;
+        for (var i = 0; i < hooks.length; i++) hooks[i]();
+      };
+    })();
+  </script>
+  <script src="https://cdn.jsdelivr.net/npm/@stagepass/loader@2/dist/loader.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@stagepass/modules@2/dist/webflow.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@stagepass/modules@2/dist/params.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@stagepass/modules@2/dist/format.min.js"></script>
+</head>
+<body>
+  <form id="utm-form">
+    <input id="utm-source" type="text" name="utm_source" />
+    <input id="gclid" type="hidden" name="gclid" />
+  </form>
+  <span id="cms-date" data-sp-format="date">December 7, 2026</span>
+  <span id="cms-year" data-sp-format="year"></span>
+  <div id="list" class="w-dyn-list">
+    <div class="w-dyn-item">
+      <span data-sp-format="date">December 7, 2026</span>
+    </div>
+  </div>
+  <button id="load-more" type="button">Load more</button>
+  <script>
+    document.getElementById('load-more').addEventListener('click', function () {
+      var item = document.createElement('div');
+      item.className = 'w-dyn-item cms-added';
+      item.innerHTML = '<span data-sp-format="date">January 15, 2026</span>';
+      document.getElementById('list').appendChild(item);
+      window.__fsRender();
+    });
+    window.__spReadyCount = 0;
+    window.sp.webflow.ready(function () {
+      window.__spReadyCount += 1;
+    });
+    window.__wfInit();
+    window.__fsBoot();
+  </script>
+</body>
+</html>

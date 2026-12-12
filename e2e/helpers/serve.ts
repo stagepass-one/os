@@ -7,6 +7,16 @@ const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const REPO = path.join(ROOT, '..');
 const FIX = path.join(ROOT, 'fixtures');
 const LOADER_DIST = path.join(REPO, 'packages', 'loader', 'dist');
+const MODULES_DIST = path.join(REPO, 'packages', 'modules', 'dist');
+
+const MODULE_BUNDLES = new Set([
+  'webflow.min.js',
+  'webflow.js',
+  'params.min.js',
+  'params.js',
+  'format.min.js',
+  'format.js',
+]);
 
 const SESSION_KEY = 'stagepass_domain';
 
@@ -71,6 +81,18 @@ export async function installRoutes(
       const file = path.join(LOADER_DIST, base);
       if (!fs.existsSync(file)) {
         return route.fulfill({ status: 404, headers: cors, body: 'missing chunk' });
+      }
+      return route.fulfill({
+        status: 200,
+        contentType: mime(file),
+        headers: cors,
+        body: read(file),
+      });
+    }
+    if (MODULE_BUNDLES.has(base)) {
+      const file = path.join(MODULES_DIST, base);
+      if (!fs.existsSync(file)) {
+        return route.fulfill({ status: 404, headers: cors, body: 'missing module' });
       }
       return route.fulfill({
         status: 200,
@@ -181,4 +203,4 @@ export async function gotoPage(
   await page.goto(`https://site.test/${file}${search}`, { waitUntil: 'load' });
 }
 
-export { FIX, LOADER_DIST };
+export { FIX, LOADER_DIST, MODULES_DIST };
