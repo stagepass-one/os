@@ -194,7 +194,9 @@
         lower.charCodeAt(0) === 35 ||
         lower.indexOf('mailto:') === 0 ||
         lower.indexOf('tel:') === 0 ||
-        lower.indexOf('javascript:') === 0
+        lower.indexOf('javascript:') === 0 ||
+        lower.indexOf('data:') === 0 ||
+        lower.indexOf('vbscript:') === 0
       ) {
         return false;
       }

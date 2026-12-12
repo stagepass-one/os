@@ -90,7 +90,7 @@ Same origin is decided with `new URL(href, location.href)` against `location.ori
 
 Skipped:
 
-* `mailto:`, `tel:`, `javascript:`
+* `mailto:`, `tel:`, `javascript:`, `data:`, `vbscript:`
 * hash-only hrefs (`#top`)
 * links with the `download` attribute
 * links with `data-sp-params-skip`

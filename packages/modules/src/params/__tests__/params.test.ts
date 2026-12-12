@@ -610,6 +610,22 @@ describe('Params module', () => {
       );
     });
 
+    it('leaves data: and vbscript: hrefs unchanged', async () => {
+      restoreQuery = stubQuery('?utm_source=a&utm_medium=b');
+      restoreReady = stubReadyState('loading');
+      const data = anchor('data:text/plain,hello');
+      const vb = anchor('vbscript:msgbox');
+      const dataUpper = anchor('DATA:text/plain,hello');
+      const vbUpper = anchor('VBScript:msgbox');
+      document.body.append(data, vb, dataUpper, vbUpper);
+      const sp = await loadParams();
+      expect(sp.params.links()).toBe(0);
+      expect(data.getAttribute('href')).toBe('data:text/plain,hello');
+      expect(vb.getAttribute('href')).toBe('vbscript:msgbox');
+      expect(dataUpper.getAttribute('href')).toBe('DATA:text/plain,hello');
+      expect(vbUpper.getAttribute('href')).toBe('VBScript:msgbox');
+    });
+
     it('leaves external, mailto, tel, hash-only, download, javascript and skip links unchanged', async () => {
       restoreQuery = stubQuery('?utm_source=a&utm_medium=b');
       restoreReady = stubReadyState('loading');
