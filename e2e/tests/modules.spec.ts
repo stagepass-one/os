@@ -44,6 +44,7 @@ test.describe('modules 2.3 browser acceptance', () => {
     }
     if (origin !== 'https://site.test') return;
     expect(await page.evaluate(() => localStorage.length)).toBe(0);
+    expect(await page.evaluate(() => sessionStorage.length)).toBe(0);
   });
 
   test('sp.webflow.ready runs exactly once after the stub Webflow.js initialises', async ({
@@ -84,6 +85,96 @@ test.describe('modules 2.3 browser acceptance', () => {
     });
     await expect.poll(() => page.locator('#utm-source').inputValue()).toBe('e2e');
     expect(await page.locator('#gclid').inputValue()).toBe('');
+    expect(errors).toEqual([]);
+  });
+
+  test('with params-links opt-in, same-origin links get tracked params; query and hash stay', async ({
+    page,
+  }) => {
+    const errors = await openModules(page, 'modules-params-links.html', {
+      search: '?utm_source=e2e',
+    });
+    await expect.poll(() => page.locator('#internal').getAttribute('href')).toBe(
+      '/pricing?utm_source=e2e'
+    );
+    expect(await page.locator('#with-query').getAttribute('href')).toBe(
+      '/keep?foo=1&utm_source=e2e'
+    );
+    expect(await page.locator('#with-hash').getAttribute('href')).toBe(
+      '/a?utm_source=e2e#b'
+    );
+    expect(await page.locator('#with-query-and-hash').getAttribute('href')).toBe(
+      '/x?foo=1&utm_source=e2e#section'
+    );
+    expect(await page.locator('#keep-utm').getAttribute('href')).toBe('/y?utm_source=keep');
+    expect(errors).toEqual([]);
+  });
+
+  test('with params-links opt-in, external mailto tel hash-only download and javascript links stay unchanged', async ({
+    page,
+  }) => {
+    const errors = await openModules(page, 'modules-params-links.html', {
+      search: '?utm_source=e2e',
+    });
+    await expect.poll(() => page.locator('#internal').getAttribute('href')).toBe(
+      '/pricing?utm_source=e2e'
+    );
+    expect(await page.locator('#external').getAttribute('href')).toBe(
+      'https://other.example/path'
+    );
+    expect(await page.locator('#mailto').getAttribute('href')).toBe('mailto:hi@example.com');
+    expect(await page.locator('#tel').getAttribute('href')).toBe('tel:+15551212');
+    expect(await page.locator('#hash-only').getAttribute('href')).toBe('#top');
+    expect(await page.locator('#download').getAttribute('href')).toBe('/file.pdf');
+    expect(await page.locator('#javascript').getAttribute('href')).toBe('javascript:void(0)');
+    expect(errors).toEqual([]);
+  });
+
+  test('without params-links opt-in, links are not auto-decorated', async ({ page }) => {
+    const errors = await openModules(page, 'modules-webflow.html', {
+      search: '?utm_source=e2e',
+    });
+    await expect.poll(() => page.locator('#utm-source').inputValue()).toBe('e2e');
+    expect(await page.locator('#plain-internal').getAttribute('href')).toBe('/pricing');
+    expect(errors).toEqual([]);
+  });
+
+  test('params links decoration does not write localStorage, sessionStorage or cookies', async ({
+    page,
+    context,
+  }) => {
+    const errors = await openModules(page, 'modules-params-links.html', {
+      search: '?utm_source=e2e',
+    });
+    await expect.poll(() => page.locator('#internal').getAttribute('href')).toBe(
+      '/pricing?utm_source=e2e'
+    );
+    const store = await page.evaluate(() => ({
+      local: Object.keys(localStorage),
+      session: Object.keys(sessionStorage),
+      cookie: document.cookie,
+    }));
+    expect(store.local).toEqual([]);
+    expect(store.session).toEqual([]);
+    expect(store.cookie).toBe('');
+    expect(await context.cookies()).toEqual([]);
+    expect(errors).toEqual([]);
+  });
+
+  test('gclid is not copied onto links until track() opt-in', async ({ page }) => {
+    const errors = await openModules(page, 'modules-params-links.html', {
+      search: '?utm_source=e2e&gclid=secret',
+    });
+    await expect.poll(() => page.locator('#internal').getAttribute('href')).toBe(
+      '/pricing?utm_source=e2e'
+    );
+    expect(await page.locator('#internal').getAttribute('href')).not.toContain('gclid');
+    const afterTrack = await page.evaluate(() => {
+      (window as any).sp.params.track('gclid');
+      (window as any).sp.params.links();
+      return document.getElementById('internal')!.getAttribute('href');
+    });
+    expect(afterTrack).toBe('/pricing?utm_source=e2e&gclid=secret');
     expect(errors).toEqual([]);
   });
 

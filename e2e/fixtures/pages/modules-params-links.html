@@ -1,0 +1,80 @@
+<!DOCTYPE html>
+<html data-wf-page="e2e-modules-page" data-wf-site="e2e-site">
+<head>
+  <meta charset="utf-8" />
+  <title>modules params links</title>
+  <script>
+    (function () {
+      var queue = [];
+      window.Webflow = queue;
+      var params = new URLSearchParams(location.search);
+      window.__wf = {
+        destroyCount: 0,
+        readyCount: 0,
+        ix2InitCount: 0,
+        envCalls: [],
+        editor: params.get('editor') === '1',
+        initialized: false
+      };
+      window.__wfInit = function () {
+        if (window.__wf.initialized) return;
+        var ix2 = {
+          init: function () {
+            window.__wf.ix2InitCount += 1;
+          }
+        };
+        var pending = queue.slice();
+        window.Webflow = {
+          push: function (fn) {
+            if (typeof fn === 'function') fn();
+          },
+          destroy: function () {
+            window.__wf.destroyCount += 1;
+          },
+          ready: function () {
+            window.__wf.readyCount += 1;
+          },
+          env: function (name) {
+            window.__wf.envCalls.push(String(name));
+            return name === 'editor' ? window.__wf.editor : false;
+          },
+          require: function (name) {
+            return name === 'ix2' ? ix2 : null;
+          }
+        };
+        window.__wf.initialized = true;
+        for (var i = 0; i < pending.length; i++) {
+          if (typeof pending[i] === 'function') pending[i]();
+        }
+      };
+    })();
+  </script>
+  <script src="https://cdn.jsdelivr.net/npm/@stagepass/loader@2/dist/loader.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@stagepass/modules@2/dist/webflow.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@stagepass/modules@2/dist/params.min.js" data-stagepass-params-links="true"></script>
+</head>
+<body>
+  <form id="utm-form">
+    <input id="utm-source" type="text" name="utm_source" />
+    <input id="gclid" type="hidden" name="gclid" />
+  </form>
+  <a id="internal" href="/pricing">Pricing</a>
+  <a id="with-query" href="/keep?foo=1">Keep query</a>
+  <a id="with-hash" href="/a#b">Keep hash</a>
+  <a id="with-query-and-hash" href="/x?foo=1#section">Keep both</a>
+  <a id="keep-utm" href="/y?utm_source=keep">Keep utm</a>
+  <a id="external" href="https://other.example/path">External</a>
+  <a id="mailto" href="mailto:hi@example.com">Mail</a>
+  <a id="tel" href="tel:+15551212">Tel</a>
+  <a id="hash-only" href="#top">Hash</a>
+  <a id="download" href="/file.pdf" download>Download</a>
+  <a id="javascript" href="javascript:void(0)">JS</a>
+  <script>
+    window.__spReadyCount = 0;
+    window.sp.webflow.ready(function () {
+      window.__spReadyCount += 1;
+    });
+    window.__wfInit();
+  </script>
+</body>
+</html>
