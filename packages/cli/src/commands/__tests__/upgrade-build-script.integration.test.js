@@ -73,7 +73,7 @@ fi
 
     const result = spawnSync(
       process.execPath,
-      [binPath, 'upgrade', '--yes', '--skip-site', '--site-modules', 'none'],
+      [binPath, 'upgrade', '--yes', '--skip-site', '--site-modules', 'none', '--no-install'],
       {
         cwd: project,
         encoding: 'utf8',

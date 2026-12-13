@@ -7,8 +7,30 @@ import {
   findStagepassDeps,
   resolvePackageTarget,
   resolveUpgradeTargets,
+  runUpgradeInstall,
   upgrade,
 } from '../upgrade.js';
+import { resolveSpawnTarget } from '../../lib/lockfile.js';
+
+/**
+ * Expected spawn(file, args, options) for a package-manager install.
+ * @param {string} manager
+ * @param {object} [opts]
+ * @param {string} [opts.cwd]
+ * @param {NodeJS.Platform} [opts.platform]
+ */
+function expectedInstallSpawn(manager, { cwd, platform } = {}) {
+  const target = resolveSpawnTarget(manager, ['install'], platform);
+  return [
+    target.file,
+    target.args,
+    expect.objectContaining({
+      ...(cwd ? { cwd } : {}),
+      shell: false,
+      ...target.options,
+    }),
+  ];
+}
 
 describe('upgrade helpers', () => {
   it('finds @stagepass/* in dependencies and devDependencies', () => {
@@ -43,6 +65,14 @@ describe('upgrade helpers', () => {
     expect(resolvePackageTarget('@stagepass/loader', undefined, pub('2.2.0', ['2.0.0', '2.2.0'])).spec).toBe('^2.2.0');
     // latest moved to a new major: stay in 2.x (no breaking upgrade)
     expect(resolvePackageTarget('@stagepass/loader', undefined, pub('3.0.0', ['2.0.0', '2.3.1', '3.0.0'])).spec).toBe('^2.3.1');
+  });
+
+  it('marks an online resolved latest as offline: false', () => {
+    expect(resolvePackageTarget('@stagepass/loader', undefined, pub('2.0.0', ['1.2.0', '2.0.0']))).toEqual({
+      spec: '^2.0.0',
+      resolved: '2.0.0',
+      offline: false,
+    });
   });
 
   it('falls back to ^2 offline', () => {
@@ -95,6 +125,7 @@ describe('upgrade command', () => {
     detectSite: vi.fn(async () => {
       throw new Error('detectSite must not be called');
     }),
+    spawn: vi.fn(async () => ({ code: 0 })),
     ...extra,
   });
 
@@ -112,13 +143,16 @@ describe('upgrade command', () => {
     if (agents != null) await fsx.writeFile(path.join(dir, 'AGENTS.md'), agents);
   }
 
-  it('writes package.json, stagepass.json, AGENTS.md and types; never installs', async () => {
+  it('writes package.json, stagepass.json, AGENTS.md and types, then runs npm install', async () => {
     await oldStyleProject({ modulesDep: true });
     const logs = [];
     const exec = vi.fn();
-    const code = await upgrade({ siteModules: 'cookies' }, baseDeps(logs, { exec }));
+    const spawn = vi.fn(async () => ({ code: 0 }));
+    const code = await upgrade({ siteModules: 'cookies' }, baseDeps(logs, { exec, spawn }));
     expect(code).toBe(0);
     expect(exec).not.toHaveBeenCalled();
+    expect(spawn).toHaveBeenCalledTimes(1);
+    expect(spawn).toHaveBeenCalledWith(...expectedInstallSpawn('npm', { cwd: dir }));
     const pkg = await fsx.readJson(path.join(dir, 'package.json'));
     expect(pkg.devDependencies['@stagepass/loader']).toBe('^2.2.0');
     expect(pkg.devDependencies['@stagepass/modules']).toBe('^2.2.0');
@@ -140,6 +174,7 @@ describe('upgrade command', () => {
     expect(ts.include).toEqual(['src']);
     const out = logs.join('\n');
     expect(out).toContain('npm install');
+    expect(out).not.toContain('not run automatically');
     expect(out).toContain('cdn.stagepass.one/modules@2/cookies.min.js');
     expect(out).not.toContain('inject.min.js');
     expect(out).toContain('https://YOUR-PRODUCTION-URL/js/main.js');
@@ -457,6 +492,7 @@ describe('upgrade: editor types retrofit', () => {
     detectSite: vi.fn(async () => {
       throw new Error('detectSite must not be called');
     }),
+    spawn: vi.fn(async () => ({ code: 0 })),
   });
 
   async function writePkg(extra = {}) {
@@ -561,7 +597,7 @@ describe('upgrade: editor types retrofit', () => {
     expect(out).toContain('stagepass.d.ts:');
     expect(out).toContain('@stagepass/loader: add ^2.2.0');
     expect(out).toContain('Dry run');
-    expect(out).toContain('npm install');
+    expect(out).not.toContain('not run automatically');
     expect(out).toContain('No tsconfig.json or jsconfig.json: editors only load stagepass.d.ts as part of a project.');
   });
 
@@ -647,6 +683,7 @@ describe('upgrade: published versions only', () => {
     isTTY: false,
     loadProjects: async () => ({ projects: {} }),
     detectSite: vi.fn(),
+    spawn: vi.fn(async () => ({ code: 0 })),
   });
 
   it('repairs an unpublished exact pin to the published range and umbrella types', async () => {
@@ -784,6 +821,7 @@ describe('upgrade: snippet version pin (AC-7 / AC-14)', () => {
       isTTY: false,
       loadProjects: async () => ({ projects: {} }),
       detectSite: vi.fn(),
+      spawn: vi.fn(async () => ({ code: 0 })),
     });
     return { code, out: logs.join('\n') };
   };
@@ -913,6 +951,7 @@ describe('upgrade: change log and TypeScript hint', () => {
     detectSite: vi.fn(async () => {
       throw new Error('detectSite must not be called');
     }),
+    spawn: vi.fn(async () => ({ code: 0 })),
   });
 
   it('logs each @stagepass/* bump when the range changes, and the already-current message when it does not', async () => {
@@ -936,4 +975,525 @@ describe('upgrade: change log and TypeScript hint', () => {
     expect(out2).not.toContain('Upgrade @stagepass/* (published versions only)');
   });
 
+});
+
+describe('upgrade: lockfile auto-install', () => {
+  /** @type {string} */
+  let dir;
+  beforeEach(async () => {
+    dir = await fsx.mkdtemp(path.join(os.tmpdir(), 'sp-upgrade-lock-'));
+  });
+  afterEach(async () => {
+    await fsx.remove(dir);
+  });
+
+  const fetchPublished = async () => ({ distTags: { latest: '2.2.0' }, versions: ['2.0.0', '2.2.0'] });
+
+  /**
+   * @param {string[]} logs
+   * @param {object} [extra]
+   */
+  const deps = (logs, extra = {}) => ({
+    cwd: dir,
+    fetchPublished,
+    log: (m) => logs.push(String(m ?? '')),
+    isTTY: false,
+    loadProjects: async () => ({ projects: {} }),
+    detectSite: vi.fn(async () => {
+      throw new Error('detectSite must not be called');
+    }),
+    spawn: vi.fn(async () => ({ code: 0 })),
+    ...extra,
+  });
+
+  async function writeProject(pkgExtra = {}) {
+    await fsx.writeJson(
+      path.join(dir, 'package.json'),
+      { name: 'app', devDependencies: { '@stagepass/loader': '^2.0.0' }, ...pkgExtra },
+      { spaces: 2 }
+    );
+    await fsx.writeJson(path.join(dir, 'stagepass.json'), { name: 'app', modules: [], version: 1 });
+  }
+
+  it('runs npm install in cwd when package.json changes and package-lock.json exists', async () => {
+    await writeProject();
+    await fsx.writeFile(path.join(dir, 'package-lock.json'), '{}\n');
+    const logs = [];
+    const spawn = vi.fn(async () => ({ code: 0 }));
+    expect(await upgrade({ skipSite: true, yes: true }, deps(logs, { spawn }))).toBe(0);
+    expect(spawn).toHaveBeenCalledTimes(1);
+    expect(spawn).toHaveBeenCalledWith(...expectedInstallSpawn('npm', { cwd: dir }));
+    const out = logs.join('\n');
+    expect(out).toContain('npm install');
+    expect(out).toContain('Using package-lock.json');
+    expect(out).toContain('Synced lockfile with npm install');
+    expect(out.indexOf('cdn.stagepass.one')).toBeLessThan(out.indexOf('Synced lockfile'));
+    expect(out).not.toContain('not run automatically');
+    expect((await fsx.readJson(path.join(dir, 'package.json'))).devDependencies['@stagepass/loader']).toBe(
+      '^2.2.0'
+    );
+  });
+
+  it('runs pnpm install when pnpm-lock.yaml is present', async () => {
+    await writeProject();
+    await fsx.writeFile(path.join(dir, 'pnpm-lock.yaml'), 'lockfileVersion: 9\n');
+    const spawn = vi.fn(async () => ({ code: 0 }));
+    const logs = [];
+    expect(await upgrade({ skipSite: true, yes: true }, deps(logs, { spawn }))).toBe(0);
+    expect(spawn).toHaveBeenCalledWith(...expectedInstallSpawn('pnpm', { cwd: dir }));
+    expect(logs.join('\n')).toContain('pnpm install');
+  });
+
+  it('uses package-lock.json when several lockfiles exist and names the chosen file', async () => {
+    await writeProject();
+    await fsx.writeFile(path.join(dir, 'package-lock.json'), '{}\n');
+    await fsx.writeFile(path.join(dir, 'yarn.lock'), '# yarn\n');
+    const spawn = vi.fn(async () => ({ code: 0 }));
+    const logs = [];
+    expect(await upgrade({ skipSite: true, yes: true }, deps(logs, { spawn }))).toBe(0);
+    expect(spawn).toHaveBeenCalledWith(...expectedInstallSpawn('npm', { cwd: dir }));
+    expect(logs.join('\n')).toContain('Using package-lock.json (also found yarn.lock).');
+  });
+
+  it('--no-install does not spawn and warns with the exact command when a lockfile exists', async () => {
+    await writeProject();
+    await fsx.writeFile(path.join(dir, 'pnpm-lock.yaml'), 'lockfileVersion: 9\n');
+    const spawn = vi.fn(async () => ({ code: 0 }));
+    const logs = [];
+    expect(await upgrade({ skipSite: true, yes: true, install: false }, deps(logs, { spawn }))).toBe(0);
+    expect(spawn).not.toHaveBeenCalled();
+    const out = logs.join('\n');
+    expect(out).toContain('lockfile is out of sync');
+    expect(out).toContain('`npm ci`');
+    expect(out).toContain('frozen-lockfile');
+    expect(out).toContain('Run: pnpm install');
+    expect((await fsx.readJson(path.join(dir, 'package.json'))).devDependencies['@stagepass/loader']).toBe(
+      '^2.2.0'
+    );
+  });
+
+  it('--dry-run never spawns the package manager', async () => {
+    await writeProject();
+    await fsx.writeFile(path.join(dir, 'package-lock.json'), '{}\n');
+    const spawn = vi.fn(async () => ({ code: 0 }));
+    const logs = [];
+    const before = await fsx.readFile(path.join(dir, 'package.json'), 'utf8');
+    expect(await upgrade({ dryRun: true, skipSite: true, yes: true }, deps(logs, { spawn }))).toBe(0);
+    expect(spawn).not.toHaveBeenCalled();
+    expect(await fsx.readFile(path.join(dir, 'package.json'), 'utf8')).toBe(before);
+    expect(logs.join('\n')).not.toContain('Synced lockfile');
+    expect(logs.join('\n')).not.toContain('lockfile is out of sync');
+  });
+
+  it('does not spawn when package.json is already current', async () => {
+    await writeProject({ devDependencies: { '@stagepass/loader': '^2.2.0' } });
+    await fsx.writeFile(path.join(dir, 'package-lock.json'), '{}\n');
+    const spawn = vi.fn(async () => ({ code: 0 }));
+    const logs = [];
+    expect(await upgrade({ skipSite: true, yes: true }, deps(logs, { spawn }))).toBe(0);
+    expect(spawn).not.toHaveBeenCalled();
+    expect(logs.join('\n')).toContain('@stagepass/* already at the newest published ranges.');
+    expect(logs.join('\n')).not.toContain('Synced lockfile');
+  });
+
+  it('install non-zero exit leaves package.json written, prints the command, and exits 1', async () => {
+    await writeProject();
+    await fsx.writeFile(path.join(dir, 'yarn.lock'), '# yarn\n');
+    const spawn = vi.fn(async () => ({ code: 17 }));
+    const logs = [];
+    expect(await upgrade({ skipSite: true, yes: true }, deps(logs, { spawn }))).toBe(1);
+    expect(spawn).toHaveBeenCalledWith(...expectedInstallSpawn('yarn', { cwd: dir }));
+    const out = logs.join('\n');
+    expect(out).toContain('lockfile is out of sync');
+    expect(out).toContain('Run: yarn install');
+    expect((await fsx.readJson(path.join(dir, 'package.json'))).devDependencies['@stagepass/loader']).toBe(
+      '^2.2.0'
+    );
+  });
+
+  it('ENOENT from spawn leaves package.json written, prints the command, and exits 1', async () => {
+    await writeProject();
+    await fsx.writeFile(path.join(dir, 'bun.lock'), '{}\n');
+    const err = Object.assign(new Error('spawn bun ENOENT'), { code: 'ENOENT' });
+    const spawn = vi.fn(async () => {
+      throw err;
+    });
+    const logs = [];
+    expect(await upgrade({ skipSite: true, yes: true }, deps(logs, { spawn }))).toBe(1);
+    expect(spawn).toHaveBeenCalledWith(...expectedInstallSpawn('bun', { cwd: dir }));
+    const out = logs.join('\n');
+    expect(out).toContain('lockfile is out of sync');
+    expect(out).toContain('Run: bun install');
+    expect((await fsx.readJson(path.join(dir, 'package.json'))).devDependencies['@stagepass/loader']).toBe(
+      '^2.2.0'
+    );
+  });
+
+  it('uses packageManager when no lockfile exists', async () => {
+    await writeProject({ packageManager: 'pnpm@9.15.0' });
+    const spawn = vi.fn(async () => ({ code: 0 }));
+    const logs = [];
+    expect(await upgrade({ skipSite: true, yes: true }, deps(logs, { spawn }))).toBe(0);
+    expect(spawn).toHaveBeenCalledWith(...expectedInstallSpawn('pnpm', { cwd: dir }));
+    expect(logs.join('\n')).toContain('pnpm install');
+  });
+
+  it('spawns npm via cmd.exe on win32 with /d /s /c and windowsVerbatimArguments', async () => {
+    await writeProject();
+    await fsx.writeFile(path.join(dir, 'package-lock.json'), '{}\n');
+    const spawn = vi.fn(async () => ({ code: 0 }));
+    const logs = [];
+    expect(await upgrade({ skipSite: true, yes: true }, deps(logs, { spawn, platform: 'win32' }))).toBe(0);
+    expect(spawn).toHaveBeenCalledWith(...expectedInstallSpawn('npm', { cwd: dir, platform: 'win32' }));
+    expect(spawn.mock.calls[0][1]).toEqual(['/d', '/s', '/c', '"npm install"']);
+    expect(spawn.mock.calls[0][2]).toEqual(
+      expect.objectContaining({ shell: false, windowsVerbatimArguments: true })
+    );
+    expect(logs.join('\n')).toContain('Syncing lockfile with npm install');
+  });
+
+  it('spawns pnpm and yarn via cmd.exe on win32', async () => {
+    await writeProject();
+    await fsx.writeFile(path.join(dir, 'pnpm-lock.yaml'), 'lockfileVersion: 9\n');
+    const spawn = vi.fn(async () => ({ code: 0 }));
+    expect(await upgrade({ skipSite: true, yes: true }, deps([], { spawn, platform: 'win32' }))).toBe(0);
+    expect(spawn).toHaveBeenCalledWith(...expectedInstallSpawn('pnpm', { cwd: dir, platform: 'win32' }));
+
+    await fsx.remove(path.join(dir, 'pnpm-lock.yaml'));
+    await fsx.writeFile(path.join(dir, 'yarn.lock'), '# yarn\n');
+    await fsx.writeJson(
+      path.join(dir, 'package.json'),
+      { name: 'app', devDependencies: { '@stagepass/loader': '^2.0.0' } },
+      { spaces: 2 }
+    );
+    spawn.mockClear();
+    expect(await upgrade({ skipSite: true, yes: true }, deps([], { spawn, platform: 'win32' }))).toBe(0);
+    expect(spawn).toHaveBeenCalledWith(...expectedInstallSpawn('yarn', { cwd: dir, platform: 'win32' }));
+  });
+
+  it('spawns bun.exe directly on win32', async () => {
+    await writeProject();
+    await fsx.writeFile(path.join(dir, 'bun.lock'), '{}\n');
+    const spawn = vi.fn(async () => ({ code: 0 }));
+    expect(await upgrade({ skipSite: true, yes: true }, deps([], { spawn, platform: 'win32' }))).toBe(0);
+    expect(spawn).toHaveBeenCalledWith('bun.exe', ['install'], expect.objectContaining({ cwd: dir, shell: false }));
+    expect(spawn.mock.calls[0][2].windowsVerbatimArguments).toBeUndefined();
+  });
+
+  it('keeps linux and darwin spawn targets as the manager name', async () => {
+    await writeProject();
+    await fsx.writeFile(path.join(dir, 'package-lock.json'), '{}\n');
+    const spawn = vi.fn(async () => ({ code: 0 }));
+    expect(await upgrade({ skipSite: true, yes: true }, deps([], { spawn, platform: 'linux' }))).toBe(0);
+    expect(spawn).toHaveBeenCalledWith('npm', ['install'], expect.objectContaining({ cwd: dir, shell: false }));
+    spawn.mockClear();
+    await fsx.writeJson(
+      path.join(dir, 'package.json'),
+      { name: 'app', devDependencies: { '@stagepass/loader': '^2.0.0' } },
+      { spaces: 2 }
+    );
+    expect(await upgrade({ skipSite: true, yes: true }, deps([], { spawn, platform: 'darwin' }))).toBe(0);
+    expect(spawn).toHaveBeenCalledWith('npm', ['install'], expect.objectContaining({ cwd: dir, shell: false }));
+  });
+
+  it('runUpgradeInstall uses the spawn helper and keeps the human-facing command', async () => {
+    const spawn = vi.fn(async () => ({ code: 0 }));
+    const logs = [];
+    const fse = {
+      pathExists: async (filePath) => path.basename(filePath) === 'package-lock.json',
+    };
+    const code = await runUpgradeInstall({
+      cwd: dir,
+      pkg: {},
+      skipInstall: false,
+      spawn,
+      fse,
+      log: (m) => logs.push(String(m ?? '')),
+      verbose: false,
+      platform: 'win32',
+    });
+    expect(code).toBe(0);
+    expect(spawn).toHaveBeenCalledWith(...expectedInstallSpawn('npm', { cwd: dir, platform: 'win32' }));
+    expect(logs.join('\n')).toContain('npm install');
+    expect(logs.join('\n')).not.toContain('npm.cmd');
+    expect(logs.join('\n')).not.toContain('cmd.exe');
+  });
+
+  it('runUpgradeInstall does not log the error stack when verbose is false', async () => {
+    const err = new Error('spawn bun ENOENT');
+    err.stack = 'Error: spawn bun ENOENT\n    at fake (runUpgradeInstall.test.js:1:1)';
+    const spawn = vi.fn(async () => {
+      throw err;
+    });
+    const logs = [];
+    const fse = {
+      pathExists: async (filePath) => path.basename(filePath) === 'package-lock.json',
+    };
+    const code = await runUpgradeInstall({
+      cwd: dir,
+      pkg: {},
+      skipInstall: false,
+      spawn,
+      fse,
+      log: (m) => logs.push(String(m ?? '')),
+      verbose: false,
+    });
+    expect(code).toBe(1);
+    const out = logs.join('\n');
+    expect(out).toContain('lockfile is out of sync');
+    expect(out).not.toContain('at fake (runUpgradeInstall.test.js:1:1)');
+  });
+
+  it('runUpgradeInstall logs the error stack when verbose is true', async () => {
+    const err = new Error('spawn bun ENOENT');
+    err.stack = 'Error: spawn bun ENOENT\n    at fake (runUpgradeInstall.test.js:1:1)';
+    const spawn = vi.fn(async () => {
+      throw err;
+    });
+    const logs = [];
+    const fse = {
+      pathExists: async (filePath) => path.basename(filePath) === 'package-lock.json',
+    };
+    const code = await runUpgradeInstall({
+      cwd: dir,
+      pkg: {},
+      skipInstall: false,
+      spawn,
+      fse,
+      log: (m) => logs.push(String(m ?? '')),
+      verbose: true,
+    });
+    expect(code).toBe(1);
+    expect(logs.join('\n')).toContain('at fake (runUpgradeInstall.test.js:1:1)');
+  });
+});
+
+describe('upgrade: getLoaderPub lookup', () => {
+  /** @type {string} */
+  let dir;
+  beforeEach(async () => {
+    dir = await fsx.mkdtemp(path.join(os.tmpdir(), 'sp-upgrade-loaderpub-'));
+    await fsx.writeJson(
+      path.join(dir, 'package.json'),
+      { name: 'app', devDependencies: { '@stagepass/loader': '^2.0.0' } },
+      { spaces: 2 }
+    );
+    await fsx.writeJson(path.join(dir, 'stagepass.json'), { name: 'app', modules: [], version: 1 });
+  });
+  afterEach(async () => {
+    await fsx.remove(dir);
+  });
+
+  const run = (fetchPublished, extra = {}) => {
+    const logs = [];
+    return upgrade(
+      { skipSite: true, yes: true, siteModules: 'none' },
+      {
+        cwd: dir,
+        fetchPublished,
+        log: (m) => logs.push(String(m ?? '')),
+        isTTY: false,
+        loadProjects: async () => ({ projects: {} }),
+        detectSite: vi.fn(),
+        spawn: vi.fn(async () => ({ code: 0 })),
+        ...extra,
+      }
+    ).then((code) => ({ code, logs }));
+  };
+
+  it('returns a defined loader registry result without looking it up again', async () => {
+    const fetchPublished = vi.fn(async (name) => {
+      if (name !== '@stagepass/loader') return { distTags: { latest: '2.2.0' }, versions: ['2.2.0'] };
+      const n = fetchPublished.mock.calls.filter((c) => c[0] === '@stagepass/loader').length;
+      if (n === 1) return { distTags: { latest: '2.91.0' }, versions: ['2.91.0'] };
+      return { distTags: { latest: '2.92.0' }, versions: ['2.92.0'] };
+    });
+    const { code } = await run(fetchPublished);
+    expect(code).toBe(0);
+    expect(fetchPublished.mock.calls.filter((c) => c[0] === '@stagepass/loader')).toHaveLength(1);
+    const guide = await fsx.readFile(path.join(dir, 'AGENTS.stagepass.md'), 'utf8');
+    expect(guide).toContain('loader@2.91.0');
+    expect(guide).not.toContain('loader@2.92.0');
+  });
+
+  it('falls through to injected fetchPublished when the first loader lookup is undefined', async () => {
+    const fetchPublished = vi.fn(async (name) => {
+      if (name !== '@stagepass/loader') return { distTags: { latest: '2.2.0' }, versions: ['2.2.0'] };
+      const n = fetchPublished.mock.calls.filter((c) => c[0] === '@stagepass/loader').length;
+      if (n === 1) return undefined;
+      return { distTags: { latest: '2.93.0' }, versions: ['2.93.0'] };
+    });
+    const exec = vi.fn(async () => {
+      throw new Error('default fetchPublished must not run');
+    });
+    const { code } = await run(fetchPublished, { exec });
+    expect(code).toBe(0);
+    expect(exec).not.toHaveBeenCalled();
+    expect(fetchPublished.mock.calls.filter((c) => c[0] === '@stagepass/loader')).toHaveLength(2);
+    const guide = await fsx.readFile(path.join(dir, 'AGENTS.stagepass.md'), 'utf8');
+    expect(guide).toContain('loader@2.93.0');
+  });
+
+  it('uses exec via the default fetchPublished when deps.fetchPublished is omitted', async () => {
+    const exec = vi.fn(async () => ({
+      code: 0,
+      stdout: JSON.stringify({ 'dist-tags': { latest: '2.77.0' }, versions: ['2.77.0'] }),
+    }));
+    const { code } = await run(undefined, { exec });
+    expect(code).toBe(0);
+    expect(exec).toHaveBeenCalledWith(
+      'npm',
+      ['view', '@stagepass/loader', 'dist-tags', 'versions', '--json'],
+      expect.objectContaining({ timeout: expect.any(Number) })
+    );
+    const guide = await fsx.readFile(path.join(dir, 'AGENTS.stagepass.md'), 'utf8');
+    expect(guide).toContain('loader@2.77.0');
+  });
+});
+
+describe('upgrade: package.json restore and verbose stack', () => {
+  /** @type {string} */
+  let dir;
+  beforeEach(async () => {
+    dir = await fsx.mkdtemp(path.join(os.tmpdir(), 'sp-upgrade-restore-'));
+    await fsx.writeJson(
+      path.join(dir, 'package.json'),
+      { name: 'app', devDependencies: { '@stagepass/loader': '^2.0.0' } },
+      { spaces: 2 }
+    );
+    await fsx.writeJson(path.join(dir, 'stagepass.json'), { name: 'app', modules: [], version: 1 });
+  });
+  afterEach(async () => {
+    await fsx.remove(dir);
+  });
+
+  const failingFs = () => ({
+    ...fsx,
+    writeFile: async (p, data, enc) => {
+      if (path.basename(p) === 'package.json') return fsx.writeFile(p, data, enc);
+      const err = new Error('ENOSPC');
+      err.stack = 'Error: ENOSPC\n    at fake (upgrade-restore.test.js:1:1)';
+      throw err;
+    },
+  });
+
+  it('restores package.json after a project-sync failure when there is exactly one change', async () => {
+    const before = await fsx.readFile(path.join(dir, 'package.json'), 'utf8');
+    const logs = [];
+    const code = await upgrade(
+      { skipSite: true, yes: true, siteModules: 'none' },
+      {
+        cwd: dir,
+        fs: failingFs(),
+        fetchPublished: async () => ({ distTags: { latest: '2.2.0' }, versions: ['2.0.0', '2.2.0'] }),
+        log: (m) => logs.push(String(m ?? '')),
+        isTTY: false,
+        loadProjects: async () => ({ projects: {} }),
+        detectSite: vi.fn(),
+        spawn: vi.fn(async () => ({ code: 0 })),
+      }
+    );
+    expect(code).toBe(1);
+    expect(logs.join('\n')).toMatch(/ENOSPC/);
+    expect(await fsx.readFile(path.join(dir, 'package.json'), 'utf8')).toBe(before);
+    expect((await fsx.readJson(path.join(dir, 'package.json'))).devDependencies['@stagepass/loader']).toBe(
+      '^2.0.0'
+    );
+  });
+
+  it('does not log the project-sync error stack when verbose is not set', async () => {
+    const logs = [];
+    const code = await upgrade(
+      { skipSite: true, yes: true, siteModules: 'none' },
+      {
+        cwd: dir,
+        fs: failingFs(),
+        fetchPublished: async () => ({ distTags: { latest: '2.2.0' }, versions: ['2.0.0', '2.2.0'] }),
+        log: (m) => logs.push(String(m ?? '')),
+        isTTY: false,
+        loadProjects: async () => ({ projects: {} }),
+        detectSite: vi.fn(),
+        spawn: vi.fn(async () => ({ code: 0 })),
+      }
+    );
+    expect(code).toBe(1);
+    expect(logs.join('\n')).toMatch(/ENOSPC/);
+    expect(logs.join('\n')).not.toContain('at fake (upgrade-restore.test.js:1:1)');
+  });
+
+  it('logs the project-sync error stack when verbose is true', async () => {
+    const logs = [];
+    const code = await upgrade(
+      { skipSite: true, yes: true, siteModules: 'none', verbose: true },
+      {
+        cwd: dir,
+        fs: failingFs(),
+        fetchPublished: async () => ({ distTags: { latest: '2.2.0' }, versions: ['2.0.0', '2.2.0'] }),
+        log: (m) => logs.push(String(m ?? '')),
+        isTTY: false,
+        loadProjects: async () => ({ projects: {} }),
+        detectSite: vi.fn(),
+        spawn: vi.fn(async () => ({ code: 0 })),
+      }
+    );
+    expect(code).toBe(1);
+    expect(logs.join('\n')).toContain('at fake (upgrade-restore.test.js:1:1)');
+  });
+});
+
+describe('upgrade: interactive prompting only on TTY without --yes', () => {
+  /** @type {string} */
+  let dir;
+  beforeEach(async () => {
+    dir = await fsx.mkdtemp(path.join(os.tmpdir(), 'sp-upgrade-tty-'));
+    await fsx.writeJson(
+      path.join(dir, 'package.json'),
+      { name: 'app', devDependencies: { '@stagepass/loader': '^2.0.0' } },
+      { spaces: 2 }
+    );
+    await fsx.writeJson(path.join(dir, 'stagepass.json'), { name: 'app', modules: [], version: 1 });
+  });
+  afterEach(async () => {
+    await fsx.remove(dir);
+  });
+
+  const throwingRl = () => ({
+    question: async () => {
+      throw new Error('readline must not open');
+    },
+    close() {},
+  });
+
+  const run = (options, extra) => {
+    const logs = [];
+    const createReadline = vi.fn(throwingRl);
+    return upgrade(options, {
+      cwd: dir,
+      fetchPublished: async () => ({ distTags: { latest: '2.2.0' }, versions: ['2.0.0', '2.2.0'] }),
+      log: (m) => logs.push(String(m ?? '')),
+      loadProjects: async () => ({ projects: {} }),
+      detectSite: vi.fn(),
+      spawn: vi.fn(async () => ({ code: 0 })),
+      createReadline,
+      ...extra,
+    }).then((code) => ({ code, createReadline, logs }));
+  };
+
+  it('does not prompt when stdin is not a TTY and --yes is omitted', async () => {
+    const { code, createReadline } = await run({ skipSite: true }, { isTTY: false });
+    expect(code).toBe(0);
+    expect(createReadline).not.toHaveBeenCalled();
+  });
+
+  it('does not prompt on a TTY when --yes is set', async () => {
+    const { code, createReadline } = await run({ skipSite: true, yes: true }, { isTTY: true });
+    expect(code).toBe(0);
+    expect(createReadline).not.toHaveBeenCalled();
+  });
+
+  it('does not prompt when stdin is not a TTY even with --yes', async () => {
+    const { code, createReadline } = await run({ skipSite: true, yes: true }, { isTTY: false });
+    expect(code).toBe(0);
+    expect(createReadline).not.toHaveBeenCalled();
+  });
 });

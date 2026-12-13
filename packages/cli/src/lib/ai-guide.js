@@ -523,7 +523,7 @@ export function buildStagepassGuide(ctx) {
   if (ctx.modulesDependency === false && ctx.modules.length > 0) {
     parts.push(
       '',
-      '`@stagepass/modules` is not in `package.json` yet, so types stay on `@stagepass/loader` until that dependency is added. `stagepass upgrade` adds it when modules are declared. It does not run `npm install`.'
+      '`@stagepass/modules` is not in `package.json` yet, so types stay on `@stagepass/loader` until that dependency is added. `stagepass upgrade` adds it when modules are declared and syncs the lockfile (`--no-install` to skip).'
     );
   } else {
     parts.push(

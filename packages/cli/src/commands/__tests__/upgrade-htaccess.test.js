@@ -51,6 +51,7 @@ describe('upgrade PHP .htaccess', () => {
       detectSite: vi.fn(async () => {
         throw new Error('detectSite must not be called');
       }),
+      spawn: vi.fn(async () => ({ code: 0 })),
       ...extra,
     };
   }

@@ -38,4 +38,30 @@ describe('defaultSpawn', () => {
       expect.objectContaining({ shell: false })
     );
   });
+
+  it('passes windowsVerbatimArguments through while still forcing shell:false', async () => {
+    spawnMock.mockImplementation(() => {
+      const handlers = { error: null, close: null };
+      return {
+        on(event, cb) {
+          handlers[event] = cb;
+          if (event === 'close') {
+            queueMicrotask(() => handlers.close?.(0, null));
+          }
+          return this;
+        },
+      };
+    });
+
+    const { defaultSpawn } = await import('../spawn.js');
+    await defaultSpawn('cmd.exe', ['/d', '/s', '/c', '"npm install"'], {
+      shell: true,
+      windowsVerbatimArguments: true,
+    });
+    expect(spawnMock).toHaveBeenCalledWith(
+      'cmd.exe',
+      ['/d', '/s', '/c', '"npm install"'],
+      expect.objectContaining({ shell: false, windowsVerbatimArguments: true })
+    );
+  });
 });

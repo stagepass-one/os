@@ -28,7 +28,7 @@ This reference describes the published CLI **2.7.0** (npm `latest`). Default gen
 | `stagepass build` | Run `npm run build` in the current project (no shell; exit code forwarded). |
 | `stagepass watch` | Run `npm run watch` in the current project (no shell; exit code forwarded). Checks whether Stagepass is running and whether the cwd is linked: interactive TTY offers `stagepass start`; non-TTY / CI prints a one-line hint and continues; unlinked cwd gets a `stagepass link` hint. |
 | `stagepass dev` | Run `stagepass watch` plus a loopback SSE event server proxied at `/__stagepass/live` on the linked `.sp` domain (CSS can swap without a full reload). Same running check as `watch` (offer/hint to start). Requires a linked project (`stagepass link`). When `stagepass.json` has `"php": true`, it also watches `api/` and `.php/` on that same stream and debounce. It ignores `.env`, `.php/.env`, `.php/rate-limit/`, logs, pid files, key and certificate files (`.pem`, `.key`, `.p12`, `.pfx`, `.crt`, `.cer`, `.sqlite`, `.db`), and editor temp files (`~`, `.swp`, `.DS_Store`). A missing `api/` or `.php/` does not stop the command. Without `"php": true` only the output directory is watched. See [dev.md](./dev.md). |
-| `stagepass upgrade` | Bump `@stagepass/*`, detect the modules your live site loads, sync `stagepass.json`, `AGENTS.stagepass.md`, the short `AGENTS.md` pointer, and editor types (`types` or `stagepass.d.ts`), print Webflow snippets. The Cursor rule is written only when `.cursor/` already exists or you pass `--cursor-rule`. `--dry-run` writes nothing. Replaces an unmodified `scripts/build.mjs`, and a hand-edited `AGENTS.stagepass.md`, with `--yes` or a TTY confirmation. Since 2.4.1, writes a missing PHP `.htaccess` when `"php": true`. |
+| `stagepass upgrade` | Bump `@stagepass/*`, detect the modules your live site loads, sync `stagepass.json`, `AGENTS.stagepass.md`, the short `AGENTS.md` pointer, and editor types (`types` or `stagepass.d.ts`), print Webflow snippets. After a `package.json` change, runs the matching package manager so the lockfile stays in sync (`--no-install` to skip). The Cursor rule is written only when `.cursor/` already exists or you pass `--cursor-rule`. `--dry-run` writes nothing. Replaces an unmodified `scripts/build.mjs`, and a hand-edited `AGENTS.stagepass.md`, with `--yes` or a TTY confirmation. Since 2.4.1, writes a missing PHP `.htaccess` when `"php": true`. |
 
 If the domain argument is omitted, commands default to the current folder name. The `.sp` suffix is added automatically if missing. Domain values are normalized (strips `https://`, trailing slashes).
 
@@ -136,6 +136,7 @@ The document root is the folder that contains `api/`. Caddy sets `root *` to the
 ## `upgrade`
 
 * `--dry-run`: show changes without writing any file
+* `--no-install`: do not run the package manager after updating `package.json`. When a lockfile is present, prints a warning that `npm ci` and frozen-lockfile installs will fail until you run the matching install command.
 * `--site <host>`: live Webflow site to detect loaded modules from (https)
 * `--site-modules <list>`: modules the site loads (`none`, `all`, or `inject,cookies,maintenance,webflow,params,format`). Extra ids (`webflow`, `params`, `format`) need `@stagepass/modules` 2.3.0.
 * `--skip-site`: do not fetch the live site
@@ -143,7 +144,7 @@ The document root is the folder that contains `api/`. Caddy sets `root *` to the
 * `--target <version>`: docs often say `--version`; the CLI rewrites that to `--target` so it does not collide with `stagepass --version`
 * `-v, --verbose`
 
-`upgrade` only writes ranges that a published version satisfies. An explicit `--target` that is not published is refused before any file is written. Without a TTY it maps the legacy `"modules": true` to `["all"]` instead of `[]`, and prints a hint for narrowing (`--site-modules cookies`).
+`upgrade` only writes ranges that a published version satisfies. An explicit `--target` that is not published is refused before any file is written. Without a TTY it maps the legacy `"modules": true` to `["all"]` instead of `[]`, and prints a hint for narrowing (`--site-modules cookies`). After a real `package.json` write, it runs the matching package manager so the lockfile stays in sync (`package-lock.json`, `pnpm-lock.yaml`, `yarn.lock`, `bun.lock` / `bun.lockb`, else `packageManager`, else npm). `--dry-run` and a no-change run never invoke the package manager. A failed install leaves `package.json` updated and exits non-zero.
 
 `AGENTS.stagepass.md` is refreshed without a prompt when its managed hash still matches. A hand edit, or a file with no managed header, is replaced only with `--yes` or a TTY confirmation (default yes). See [AGENTS.stagepass.md](#agentsstagepassmd).
 
@@ -155,9 +156,8 @@ Since 2.4.1, when `stagepass.json` has `"php": true` and the project root has no
 
 Since 2.5.0, `stagepass upgrade` does the following. CLI 2.4.1 and older only update a plain `compilerOptions.types` array and otherwise print a hint.
 
-1. `stagepass upgrade` (`--dry-run` writes nothing). Adds a missing `@stagepass/loader` devDependency, and `@stagepass/modules` only when modules are declared. Does not run `npm install`. A plain config that already has a `types` array is updated. Otherwise it writes `stagepass.d.ts` (`// @stagepass-types` plus `/// <reference types="..." />`) where `include` already covers it. With no config the file is still written at the project root. Editors load it only as part of a project, so the command notes that you should add a `jsconfig.json` or `tsconfig.json` that includes your sources and `stagepass.d.ts`, for example `{"include": ["src", "stagepass.d.ts"]}`, then run `stagepass upgrade` again. Upgrade does not create that config. The note is printed on `--dry-run` as well. Comments and invalid JSON are not edited. If `include` or `files` would miss the file, the command reports that and leaves the config unchanged. A `stagepass.d.ts` without the marker is left unchanged. Missing `stagepass.json` does not skip this step.
-2. `npm install`
-3. Editor command palette: `TypeScript: Restart TS Server`.
+1. `stagepass upgrade` (`--dry-run` writes nothing). Adds a missing `@stagepass/loader` devDependency, and `@stagepass/modules` only when modules are declared. After a `package.json` change, it runs the matching package manager so the lockfile stays in sync (`--no-install` to skip). A plain config that already has a `types` array is updated. Otherwise it writes `stagepass.d.ts` (`// @stagepass-types` plus `/// <reference types="..." />`) where `include` already covers it. With no config the file is still written at the project root. Editors load it only as part of a project, so the command notes that you should add a `jsconfig.json` or `tsconfig.json` that includes your sources and `stagepass.d.ts`, for example `{"include": ["src", "stagepass.d.ts"]}`, then run `stagepass upgrade` again. Upgrade does not create that config. The note is printed on `--dry-run` as well. Comments and invalid JSON are not edited. If `include` or `files` would miss the file, the command reports that and leaves the config unchanged. A `stagepass.d.ts` without the marker is left unchanged. Missing `stagepass.json` does not skip this step.
+2. Editor command palette: `TypeScript: Restart TS Server`.
 
 See [Troubleshooting](./troubleshooting.md#editor-reports-cannot-find-name-sp).
 
