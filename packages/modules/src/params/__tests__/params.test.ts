@@ -90,6 +90,22 @@ function stubCurrentScript(el: HTMLScriptElement | null): () => void {
   };
 }
 
+/**
+ * Make every URL report the page origin so protocol prefix guards
+ * (mailto:/tel:/data:) are the only skip, not the later origin check.
+ */
+function stubUrlOriginAlwaysLocation(): () => void {
+  const Native = globalThis.URL;
+  globalThis.URL = class extends Native {
+    get origin() {
+      return location.origin;
+    }
+  } as typeof URL;
+  return () => {
+    globalThis.URL = Native;
+  };
+}
+
 /** Force `new URLSearchParams(location.search)` to throw so search() uses its catch. */
 function stubSearchThrow(): { restore: () => void; emptyConstructs: () => number } {
   const Native = globalThis.URLSearchParams;
@@ -116,6 +132,7 @@ describe('Params module', () => {
   let restoreQuery: (() => void) | undefined;
   let restoreScript: (() => void) | undefined;
   let restoreSearch: (() => void) | undefined;
+  let restoreUrlOrigin: (() => void) | undefined;
   const NativeMO = window.MutationObserver;
   let observers: MutationObserver[] = [];
 
@@ -149,6 +166,8 @@ describe('Params module', () => {
     restoreScript = undefined;
     restoreSearch?.();
     restoreSearch = undefined;
+    restoreUrlOrigin?.();
+    restoreUrlOrigin = undefined;
     for (const obs of observers) {
       try {
         obs.disconnect();
@@ -156,6 +175,7 @@ describe('Params module', () => {
     }
     observers = [];
     window.MutationObserver = NativeMO;
+    vi.unstubAllGlobals();
     vi.restoreAllMocks();
     vi.resetModules();
     document.body.replaceChildren();
@@ -413,6 +433,19 @@ describe('Params module', () => {
       expect(setter).not.toHaveBeenCalled();
     });
 
+    it('does not fill a non-input whose data-sp-param is empty', async () => {
+      restoreQuery = stubQuery('?utm_source=google');
+      restoreReady = stubReadyState('loading');
+      const empty = document.createElement('div');
+      empty.setAttribute('data-sp-param', '');
+      const hit = input({ name: 'utm_source', type: 'hidden' });
+      document.body.append(empty, hit);
+      const sp = await loadParams();
+      expect(sp.params.fill()).toBe(1);
+      expect((empty as any).value).toBeUndefined();
+      expect(hit.value).toBe('google');
+    });
+
     it('reports fill errors via sp.error and does not throw', async () => {
       restoreQuery = stubQuery('?utm_source=google');
       restoreReady = stubReadyState('loading');
@@ -608,6 +641,111 @@ describe('Params module', () => {
       expect(keep.getAttribute('href')).toBe(
         '/x?utm_source=keep&utm_medium=b'
       );
+    });
+
+    it('does not decorate a mailto: href in isolation', async () => {
+      restoreQuery = stubQuery('?utm_source=a&utm_medium=b');
+      restoreReady = stubReadyState('loading');
+      restoreUrlOrigin = stubUrlOriginAlwaysLocation();
+      const el = anchor('mailto:hi@example.com');
+      document.body.appendChild(el);
+      const sp = await loadParams();
+      expect(sp.params.links()).toBe(0);
+      expect(el.getAttribute('href')).toBe('mailto:hi@example.com');
+    });
+
+    it('does not decorate a tel: href in isolation', async () => {
+      restoreQuery = stubQuery('?utm_source=a&utm_medium=b');
+      restoreReady = stubReadyState('loading');
+      restoreUrlOrigin = stubUrlOriginAlwaysLocation();
+      const el = anchor('tel:+15551212');
+      document.body.appendChild(el);
+      const sp = await loadParams();
+      expect(sp.params.links()).toBe(0);
+      expect(el.getAttribute('href')).toBe('tel:+15551212');
+    });
+
+    it('does not decorate a data: href in isolation', async () => {
+      restoreQuery = stubQuery('?utm_source=a&utm_medium=b');
+      restoreReady = stubReadyState('loading');
+      restoreUrlOrigin = stubUrlOriginAlwaysLocation();
+      const el = anchor('data:text/plain,hello');
+      document.body.appendChild(el);
+      const sp = await loadParams();
+      expect(sp.params.links()).toBe(0);
+      expect(el.getAttribute('href')).toBe('data:text/plain,hello');
+    });
+
+    it('does not decorate a hash-only href in isolation', async () => {
+      restoreQuery = stubQuery('?utm_source=a&utm_medium=b');
+      restoreReady = stubReadyState('loading');
+      // Fragment-only URLs inherit location.search via `new URL(href, location.href)`,
+      // so the later "nothing to append" path would also skip. Resolve `#section`
+      // against origin without search so the `#` prefix is the only skip.
+      const NativeURL = globalThis.URL;
+      globalThis.URL = class extends NativeURL {
+        constructor(url: string | URL, base?: string | URL) {
+          if (typeof url === 'string' && url.charCodeAt(0) === 35) {
+            const origin =
+              typeof base === 'string'
+                ? new NativeURL(base).origin
+                : location.origin;
+            super(origin + '/' + url);
+            return;
+          }
+          super(url as string, base as string);
+        }
+      } as typeof URL;
+      restoreUrlOrigin = () => {
+        globalThis.URL = NativeURL;
+      };
+      const el = anchor('#section');
+      document.body.appendChild(el);
+      const sp = await loadParams();
+      expect(sp.params.links()).toBe(0);
+      expect(el.getAttribute('href')).toBe('#section');
+    });
+
+    it('does not treat an empty or whitespace-only href as decorable and still decorates others', async () => {
+      restoreQuery = stubQuery('?utm_source=a');
+      restoreReady = stubReadyState('loading');
+      const empty = anchor('');
+      const ws = anchor('   ');
+      const real = anchor('/pricing');
+      document.body.append(empty, ws, real);
+      const sp = await loadParams();
+      expect(sp.params.links()).toBe(1);
+      expect(empty.getAttribute('href')).toBe('');
+      expect(ws.getAttribute('href')).toBe('   ');
+      expect(real.getAttribute('href')).toBe('/pricing?utm_source=a');
+    });
+
+    it('skips a cross-origin href (return is strictly not counted) and still decorates a same-origin href', async () => {
+      restoreQuery = stubQuery('?utm_source=a');
+      restoreReady = stubReadyState('loading');
+      const external = anchor('https://other.example/path');
+      const internal = anchor('/pricing');
+      document.body.append(external, internal);
+      const sp = await loadParams();
+      const n = sp.params.links();
+      expect(n).toBe(1);
+      expect(n).not.toBeUndefined();
+      expect(external.getAttribute('href')).toBe('https://other.example/path');
+      expect(internal.getAttribute('href')).toBe('/pricing?utm_source=a');
+    });
+
+    it('returns 0 for a href that already has every tracked param and still decorates others', async () => {
+      restoreQuery = stubQuery('?utm_source=a');
+      restoreReady = stubReadyState('loading');
+      const already = anchor('/x?utm_source=keep');
+      const fresh = anchor('/pricing');
+      document.body.append(already, fresh);
+      const sp = await loadParams();
+      const n = sp.params.links();
+      expect(n).toBe(1);
+      expect(n).not.toBeUndefined();
+      expect(already.getAttribute('href')).toBe('/x?utm_source=keep');
+      expect(fresh.getAttribute('href')).toBe('/pricing?utm_source=a');
     });
 
     it('leaves data: and vbscript: hrefs unchanged', async () => {
@@ -907,6 +1045,53 @@ describe('Params module', () => {
   });
 
   describe('registration', () => {
+    it('uses the pre-existing window.stagepass object when present', async () => {
+      const sp = mockLoader();
+      vi.resetModules();
+      delete (window as any).stagepass;
+      delete (globalThis as any).stagepass;
+      delete (window as any).sp;
+      delete (globalThis as any).sp;
+
+      // Vitest jsdom has window === globalThis, so `window.stagepass ||` vs `&&`
+      // is otherwise equivalent. Point the `window` binding at a distinct object
+      // that holds the loader, and leave globalThis.stagepass unset.
+      const isolatedWindow: any = {
+        stagepass: sp,
+        document,
+        location,
+        history: window.history,
+        MutationObserver: window.MutationObserver,
+        HTMLScriptElement,
+        addEventListener: window.addEventListener.bind(window),
+      };
+      vi.stubGlobal('window', isolatedWindow);
+      delete (globalThis as any).stagepass;
+      delete (globalThis as any).sp;
+      try {
+        await import('../index.ts');
+        expect(typeof sp.params.get).toBe('function');
+        expect(isolatedWindow.stagepass).toBe(sp);
+        expect(sp.params).toBeDefined();
+      } finally {
+        vi.unstubAllGlobals();
+      }
+    });
+
+    it('falls back to window.sp when stagepass is absent', async () => {
+      const sp = mockLoader();
+      vi.resetModules();
+      delete (window as any).stagepass;
+      delete (globalThis as any).stagepass;
+      delete (window as any).sp;
+      delete (globalThis as any).sp;
+      (window as any).sp = sp;
+      await import('../index.ts');
+      expect(typeof sp.params.get).toBe('function');
+      expect((window as any).stagepass).toBe(sp);
+      expect((window as any).sp).toBe(sp);
+    });
+
     it('registers via public API without reading sp.vars', async () => {
       const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
       const sp = await loadParams();
