@@ -75,6 +75,8 @@ if (sp.params) {
   void sp.params.all();
   sp.params.track('ref');
   void sp.params.fill();
+  void sp.params.links();
+  void sp.params.links(document.body);
   // @ts-expect-error get expects a string
   void sp.params.get(5);
 }
