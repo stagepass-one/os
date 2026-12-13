@@ -9,11 +9,11 @@ on:
 
 jobs:
   test:
-    # Fork PRs must not run on the self-hosted runner
+    # Fork PRs are skipped (same-repo PRs and pushes only)
     if: github.event_name == 'push' || github.event.pull_request.head.repo.full_name == github.repository
-    runs-on: [self-hosted, cerebro]
+    runs-on: ubuntu-latest
     env:
-      # Cap Vitest CPU use on the shared Cerebro runner.
+      # Cap Vitest CPU use.
       VITEST_MAX_WORKERS: 3
 
     strategy:
@@ -54,9 +54,9 @@ jobs:
         run: node scripts/test-cli-packed.mjs
 
   e2e:
-    # Fork PRs must not run on the self-hosted runner
+    # Fork PRs are skipped (same-repo PRs and pushes only)
     if: github.event_name == 'push' || github.event.pull_request.head.repo.full_name == github.repository
-    runs-on: [self-hosted, cerebro]
+    runs-on: ubuntu-latest
     steps:
       - name: Checkout code
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
@@ -88,12 +88,10 @@ jobs:
         run: npx playwright test --project=chromium
 
   php-behaviour:
-    # Fork PRs must not run on the self-hosted runner. Static PHP 8.2: apt only
-    # offers PHP 7.4. Since 2026-11-26 the runner has the host Docker socket
-    # (docker-outside-of-docker); Docker based tests must not bind-mount paths
-    # from the runner (use stdin or a build context).
+    # Fork PRs are skipped (same-repo PRs and pushes only). Static PHP 8.2: apt only
+    # offers PHP 7.4.
     if: github.event_name == 'push' || github.event.pull_request.head.repo.full_name == github.repository
-    runs-on: [self-hosted, cerebro]
+    runs-on: ubuntu-latest
     steps:
       - name: Checkout code
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
