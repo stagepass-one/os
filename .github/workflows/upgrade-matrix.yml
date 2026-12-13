@@ -24,9 +24,9 @@ permissions:
 
 jobs:
   upgrade-matrix:
-    # Fork PRs must not run on the self-hosted runner
+    # Fork PRs are skipped (same-repo PRs and workflow_dispatch only)
     if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
-    runs-on: [self-hosted, cerebro]
+    runs-on: ubuntu-latest
     timeout-minutes: 90
 
     steps:
@@ -39,8 +39,7 @@ jobs:
           fi
           if ! docker info >/dev/null 2>&1; then
             echo "docker info failed: the Docker daemon is unreachable." >&2
-            echo "On the os self-hosted runner container, the Docker socket may not be mounted." >&2
-            echo "Mount the host Docker socket (or run where Docker is available) and retry." >&2
+            echo "ubuntu-latest ships Docker; check the runner image or the job environment." >&2
             exit 1
           fi
 
