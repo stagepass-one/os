@@ -169,6 +169,21 @@ describe('buildStagepassGuide', () => {
     expect(phpWorkflow).toContain('.php/rate-limit/');
   });
 
+  it('labels an unset language as "not set"', () => {
+    expect(buildStagepassGuide(guideCtx({ lang: null }))).toMatch(/^- Language: not set(?:$| )/m);
+    expect(buildStagepassGuide(guideCtx({ lang: undefined }))).toMatch(/^- Language: not set(?:$| )/m);
+    expect(buildStagepassGuide(guideCtx({ lang: 'python' }))).toMatch(/^- Language: not set(?:$| )/m);
+    expect(buildStagepassGuide(guideCtx({ lang: null }))).not.toMatch(/^- Language: undefined/m);
+  });
+
+  it('PHP newsletter example posts with CURLOPT_POST true and a non-empty $errors check', () => {
+    const guide = buildStagepassGuide(guideCtx({ php: true, phpBoilerplate: true }));
+    expect(guide).toContain('        CURLOPT_POST => true,');
+    expect(guide).toContain('    if ($errors !== []) {');
+    expect(guide).not.toContain('CURLOPT_POST => false');
+    expect(guide).not.toContain('if ($errors === [])');
+  });
+
   it('warns that modules types stay on the loader when the dependency is missing, even for a single module', () => {
     const guide = buildStagepassGuide(
       guideCtx({
@@ -180,6 +195,22 @@ describe('buildStagepassGuide', () => {
     );
     expect(guide).toContain('@stagepass/modules` is not in `package.json` yet');
     expect(guide).not.toContain('After enabling a module (Webflow script tag plus `stagepass.json`), run `stagepass upgrade`.');
+  });
+
+  it('does not warn about a missing modules dependency when no modules are declared', () => {
+    const guide = buildStagepassGuide(guideCtx({ modules: [], modulesDependency: false }));
+    expect(guide).not.toContain('@stagepass/modules` is not in `package.json` yet');
+    expect(guide).toContain('After enabling a module (Webflow script tag plus `stagepass.json`), run `stagepass upgrade`.');
+  });
+
+  it('does not warn about a missing modules dependency when the dependency is present or unset', () => {
+    const present = buildStagepassGuide(guideCtx({ modules: ['cookies'], modulesDependency: true }));
+    expect(present).not.toContain('@stagepass/modules` is not in `package.json` yet');
+    expect(present).toContain('After enabling a module (Webflow script tag plus `stagepass.json`), run `stagepass upgrade`.');
+
+    const unset = buildStagepassGuide(guideCtx({ modules: ['cookies'], modulesDependency: undefined }));
+    expect(unset).not.toContain('@stagepass/modules` is not in `package.json` yet');
+    expect(unset).toContain('After enabling a module (Webflow script tag plus `stagepass.json`), run `stagepass upgrade`.');
   });
 
   it('tells the agent the boilerplate is missing instead of listing helpers', () => {

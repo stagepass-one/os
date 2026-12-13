@@ -248,4 +248,24 @@ describe('upgrade scripts/build.mjs', { timeout: 30_000 }, () => {
       chalk.level = prevLevel;
     }
   });
+
+  it('warns in yellow when scripts/build.mjs is unreadable', async () => {
+    const dir = await project(null);
+    await fs.mkdir(path.join(dir, 'scripts'));
+    await fs.mkdir(path.join(dir, 'scripts', 'build.mjs'));
+    const logs = [];
+    const prevLevel = chalk.level;
+    chalk.level = 1;
+    try {
+      const code = await upgrade({ yes: true, siteModules: 'none', skipSite: true }, deps(dir, logs));
+      expect(code).toBe(0);
+      const out = logs.join('\n');
+      expect(out).toContain('scripts/build.mjs could not be read; left unchanged.');
+      expect(out).toMatch(
+        /\u001b\[33m\s*scripts\/build\.mjs could not be read; left unchanged\./
+      );
+    } finally {
+      chalk.level = prevLevel;
+    }
+  });
 });

@@ -1,4 +1,4 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi, afterEach } from 'vitest';
 import { createProgram, rewriteArgvForUpgrade } from '../cli.js';
 
 /**
@@ -239,5 +239,24 @@ describe('createProgram scaffold commands (commander)', () => {
     expect(watchCalled).toBe(true);
     expect(buildCalled).toBe(true);
     expect(devCalled).toBe(true);
+  });
+});
+
+describe('createProgram unlink injection', () => {
+  const previousExitCode = process.exitCode;
+  afterEach(() => {
+    process.exitCode = previousExitCode;
+  });
+
+  it('uses an injected unlink handler for the unlink command', async () => {
+    const unlink = vi.fn(async () => 0);
+    const program = createProgram({
+      assertPlatform: () => {},
+      unlink,
+    });
+    program.exitOverride();
+    await program.parseAsync(['node', 'stagepass', 'unlink', 'demo']);
+    expect(unlink).toHaveBeenCalledTimes(1);
+    expect(unlink).toHaveBeenCalledWith('demo', expect.any(Object));
   });
 });
