@@ -18,6 +18,10 @@ Default embed on the Stagepass CDN is the major alias (strict semver: no breakin
 <script src="https://cdn.stagepass.one/loader@2"></script>
 ```
 
+The recommended tag is the plain synchronous tag the CLI prints. Put it in `<head>` (Webflow Head Code). Do not add `defer` if you use `data-stagepass-live-src="true"` or call `sp` from inline scripts that run during parsing. CLI snippets have no `defer` on purpose.
+
+Verified in Chrome (headless, session on a linked `.sp` domain, loader **2.5.2**, 2026-12-15): with default `data-src` / `data-href` tags the loader works with and without `defer`. With `data-stagepass-live-src="true"` on the loader tag, `defer` breaks the swap: the production file executes and the local file is loaded too late; without `defer` the local file replaces it. `typeof window.sp` for an inline script that runs during parsing is `"undefined"` with `defer` and `"object"` without.
+
 Loader **2.5.2** and later resolves session chunks (`flag.min.js`, `flag-card.min.js`, `live.min.js`) from that folder URL. The CDN also 302-redirects root `/flag.min.js` (and the other two) to `/loader@2/<file>` as a compatibility shim. Or set `data-stagepass-flag-base`.
 
 Exact pin when a specific build must load (optional `data-stagepass-version` for production `?v=` on tagged assets):
@@ -67,7 +71,7 @@ See [MIGRATION.md](../../MIGRATION.md) for breaking changes from 1.x.
 | `data-stagepass-alias` | Optional custom global name (valid JS identifier). Assigned only when that global is free. |
 | `data-stagepass-flag-base` | Folder for `flag.min.js` / `flag-card.min.js` when the loader is inlined or bundled (2.3.1+). `http(s)` or relative only; also `window.stagepassFlagBase`. Read only during a session. |
 | `data-stagepass-live-src="true"` | Opt-in zero-cost mode: tagged assets use native `src` / `href`; the loader rewrites them only while a swap session is active. |
-| `data-stagepass-disable-url-param="true"` | Opt-in: do not start a session from `?stagepass=`. Also `window.stagepassDisableUrlParam = true` before the loader runs. Strictest wins. Use `sp.connect` / `sp.disconnect` instead. |
+| `data-stagepass-disable-url-param="true"` | Not in the published loader **2.5.2** yet (unreleased). Opt-in: do not start a session from `?stagepass=`. Also `window.stagepassDisableUrlParam = true` before the loader runs. Strictest wins. Use `sp.connect` / `sp.disconnect` instead. |
 
 ## Asset attributes
 
@@ -120,7 +124,7 @@ Shown only while a session is active (including debug).
 
 ## Zero-cost production mode
 
-Opt-in with `data-stagepass-live-src="true"` on the loader tag (loader **2.4.0** and later). Put a normal `src` / `href` (optional `integrity` + `crossorigin`) on `data-stagepass` assets instead of `data-src` / `data-href`. Without a session the browser loads those URLs directly; with a session Stagepass rewrites them to the local `.sp` host before classic scripts run (loader must be a sync script in `<head>` before the assets). Legacy `data-src` / `data-href` stays the default and keeps working. See [Zero-cost production mode](https://github.com/stagepass-one/os/blob/master/docs/loader.md#zero-cost-production-mode) for migration, SRI, and limitations.
+Opt-in with `data-stagepass-live-src="true"` on the loader tag (loader **2.4.0** and later). Put a normal `src` / `href` (optional `integrity` + `crossorigin`) on `data-stagepass` assets instead of `data-src` / `data-href`. Without a session the browser loads those URLs directly; with a session Stagepass rewrites them to the local `.sp` host before classic scripts run (loader must be a sync script in `<head>` before the assets; do not add `defer`). Legacy `data-src` / `data-href` stays the default and keeps working. See [Zero-cost production mode](https://github.com/stagepass-one/os/blob/master/docs/loader.md#zero-cost-production-mode) for migration, SRI, `defer`, and limitations.
 
 ## Permanent per-asset cache busting
 
