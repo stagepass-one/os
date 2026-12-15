@@ -6,15 +6,15 @@
 
 Stagepass does **not** add Vite (or an ESM HMR graph) to scaffolded projects. Webflow pages load bundled classic scripts in a fixed order. Prefer `stagepass build`, `stagepass watch` and `stagepass dev`. `stagepass build` emits a hashed `dist/manifest.json` plus stable `dist/main.js` / `dist/styles.css` copies. The loader swaps the stable files with `?_cb=` and does not read hashes or the manifest. Since CLI 2.4.0, `stagepass watch` and `stagepass dev` write only those stable files (no hashed files, no `manifest.json` writes). Published CLI 2.3.1 still writes hashes and `manifest.json` from watch when bytes change. A Vite dev graph would change script-order semantics and fight that model.
 
-Instead, live reload is owned by the CLI and proxied on the existing `.sp` HTTPS site.
+Instead, live reload is owned by the CLI and proxied on the existing `.sp` HTTPS site. `stagepass dev` still runs the project's npm `"watch"` script, so a Vite (or other) watch command is fine. Verified with Vite 8: `"watch": "vite build --watch"`. If that tool writes somewhere other than `dist/`, set `outDir` in `stagepass.json` to the same folder (see [Output directory](#output-directory-outdir)).
 
 ## What `stagepass dev` does
 
 In a **linked** project directory:
 
 1. Starts a small event server on `127.0.0.1` (ephemeral port).
-2. Watches the project output directory (`dist` by default, or `outDir` in `stagepass.json`; always resolved inside the project root). When `stagepass.json` has `"php": true`, it also watches `api/` and `.php/` with the same debounce. Missing directories are skipped. `.env`, `.php/.env`, `.php/rate-limit/`, logs, pid files, `.pem` `.key` `.p12` `.pfx` `.crt` `.cer` `.sqlite` `.db`, and editor temp files (`~`, `.swp`, `.DS_Store`) do not reload. Without `"php": true` only the output directory is watched. The start log names `api/` and `.php/` when PHP watching is on. Watchers close when `stagepass dev` exits.
-3. Serves Server-Sent Events at `/__stagepass/live` with payloads `{"type":"css"|"reload","paths":[…]}` (project-relative URL paths). Heartbeat comment every 25s. Cap 32 connections. No other routes (404). Request data is never reflected into responses. Classification is **content-based**: each watched file under the output dir is fingerprinted (sha256); identical rewrites (same bytes) are ignored and produce no broadcast; `manifest.json`, dotfiles, `~` backups and `.map` files are ignored. A batch where only `.css` files really changed emits `{type:"css"}` (stylesheet cache-bust / swap); any other real change emits `{type:"reload"}`.
+2. Watches the project output directory (`dist` by default, or `outDir` in `stagepass.json`; always a relative path inside the project root). When `stagepass.json` has `"php": true`, it also watches `api/` and `.php/` with the same debounce. Missing directories are skipped. `.env`, `.php/.env`, `.php/rate-limit/`, logs, pid files, `.pem` `.key` `.p12` `.pfx` `.crt` `.cer` `.sqlite` `.db`, and editor temp files (`~`, `.swp`, `.DS_Store`) do not reload. Without `"php": true` only the output directory is watched. The start log names `api/` and `.php/` when PHP watching is on. Watchers close when `stagepass dev` exits.
+3. Serves Server-Sent Events at `/__stagepass/live` with payloads `{"type":"css"|"reload","paths":[…]}` (project-relative URL paths, including the output folder). Heartbeat comment every 25s. Cap 32 connections. No other routes (404). Request data is never reflected into responses. Classification is **content-based**: each watched file under the output dir is fingerprinted (sha256); identical rewrites (same bytes) are ignored and produce no broadcast; `manifest.json`, dotfiles, `~` backups and `.map` files are ignored. A batch where only `.css` files really changed emits `{type:"css"}` (stylesheet cache-bust / swap); any other real change (including any js change) emits `{type:"reload"}`.
 4. Writes a validated `devPort` (integer 1024..65535) into `~/.stagepass/projects.json`, regenerates the site’s Caddy block with `handle /__stagepass/live` → `reverse_proxy 127.0.0.1:<port>` (`flush_interval -1`) **before** `file_server`, and reloads Caddy. CORS and Private Network Access preflight match the asset routes (same origin allowlist; no `*`).
 5. Spawns `npm run watch` without a shell, inherits stdio, forwards SIGINT/SIGTERM, exits with the child code.
 6. On exit (or when a stale `devPid` is dead on the next `start` / `link` / `dev`), clears `devPort` and reloads Caddy again.
@@ -26,13 +26,25 @@ stagepass start                                 # if needed (dev also offers to 
 stagepass dev
 ```
 
-`stagepass dev` (and `stagepass watch`) check whether Stagepass is already running. On an interactive TTY they ask to run the same in-process start path as `stagepass start`; in CI / non-TTY they print a `stagepass start` hint and continue. An unlinked directory still fails with a clear `stagepass link` error.
+`stagepass dev` (and `stagepass watch`) check whether Stagepass is already running. On an interactive TTY they ask to run the same in-process start path as `stagepass start`; in CI / non-TTY they print a `stagepass start` hint and continue. An unlinked directory still fails with `No linked Stagepass project for this directory. Run \`stagepass link\` first.`
 
 Then open the live site with `?stagepass=my-project.sp`.
 
 **Prerequisites (public origin):** for a public `https://` page that swaps to `https://<project>.sp` (typically `127.0.0.1`), allow Chrome **Local network** / **Loopback network** for that origin and trust the Stagepass local CA. These are separate failure modes (`LocalNetworkAccessPermissionDenied` vs `ERR_CERT_AUTHORITY_INVALID`). Details: [troubleshooting.md](./troubleshooting.md#public-origin-to-sp-err_failed).
 
 **Version split:** `dist/live.min.js` ships since published `@stagepass/loader` **2.4.0** (npm `latest` is **2.5.2**). Published **2.3.3** does **not** ship that chunk. `@2` is a major range alias, not the npm `latest` tag; after a publish the CDN can briefly serve the previous 2.x build. Pin an exact version (e.g. `@2.5.2`) when a specific build must load. Automatic CSS swap / JS reload requires a loader that includes `live.min.js` (pin `@2.5.2`), an active swap session, **and** the `stagepass dev` SSE server from CLI 2.3.0 (still in published CLI 2.7.0). Content-hash classification: CSS-only real changes emit `{type:"css"}` (stylesheet clone with `?t=` cache-bust); any other real change emits `{type:"reload"}` (`location.reload()`). Opt-in `data-stagepass-live-src` is a separate production-markup switch, not the live-reload server. Overlay of production assets still needs `data-stagepass` tags as in [getting-started.md](./getting-started.md) / [loader.md](./loader.md).
+
+## Output directory (`outDir`)
+
+`stagepass.json` `"outDir"` (optional string, default `"dist"`) is the folder `stagepass dev` watches. Only this command reads it. Scaffolded `scripts/build.mjs` and `stagepass build` / `stagepass watch` still write `dist/`. Field rules and error strings: [cli.md](./cli.md#outdir).
+
+SSE payloads use project-relative URL paths that include that folder. `"outDir": "build"` and a change to `build/css/main.css` yields `{"type":"css","paths":["/build/css/main.css"]}`. The file is served at `https://<domain>.sp/build/css/main.css`, so `data-stagepass-path` is `build/css/main.css`.
+
+If your own build tool writes somewhere other than `dist/` (for example Vite with `build.outDir` `"build"`), set `outDir` to the same folder. Otherwise the watcher looks at `dist/`, finds nothing, and sends no events (silent, no error).
+
+Link the project root (the folder with `package.json` and `stagepass.json`), not a subfolder such as `dist/`. If you linked `dist/` and then run `stagepass dev` in the project root, the command prints `No linked Stagepass project for this directory. Run \`stagepass link\` first.` After linking the root, local paths start with the output folder name (`dist/` or `outDir`).
+
+`stagepass dev` runs the project's npm `"watch"` script, so any tool works. Verified with Vite 8 (`"watch": "vite build --watch"`). A css-only change gives `{"type":"css"}`; any js change gives `{"type":"reload"}`.
 
 ## Loader side
 

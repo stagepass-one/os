@@ -10,6 +10,10 @@ Stagepass follows strict semver: **no breaking changes within v2**; breaking cha
 
 ### Recommended (Stagepass CDN, major alias)
 
+The recommended tag is the plain synchronous tag the CLI prints. Put it in Webflow Head Code. Do not add `defer` if you use `data-stagepass-live-src="true"` or call `sp` from inline scripts that run during parsing. CLI snippets have no `defer` on purpose.
+
+Verified in Chrome (headless, session on a linked `.sp` domain, loader **2.5.2**, 2026-12-15): with default `data-src` / `data-href` tags the loader works with and without `defer`. With `data-stagepass-live-src="true"` on the loader tag, `defer` breaks the swap: the production file executes and the local file is loaded too late; without `defer` the local file replaces it. `typeof window.sp` for an inline script that runs during parsing is `"undefined"` with `defer` and `"object"` without.
+
 ```html
 <script src="https://cdn.stagepass.one/loader@2"></script>
 <script src="https://cdn.stagepass.one/modules@2/inject.min.js"></script>
@@ -87,7 +91,7 @@ Why `@2`:
 | `data-stagepass-alias` | loader | Custom global alias (valid JS identifier; assigned only when free) |
 | `data-stagepass-live-src="true"` | loader | Opt-in zero-cost mode (native `src` / `href` instead of `data-src` / `data-href`) |
 | `data-stagepass-flag-base` | loader | Optional folder for `flag.min.js`, `flag-card.min.js`, and `live.min.js` when the loader is inlined or bundled. Only `http(s)` or relative URLs; anything else is ignored with a warning. Read only during a session. Also: `window.stagepassFlagBase` before the loader runs. |
-| `data-stagepass-disable-url-param="true"` | loader | Opt-in: do not start a session from `?stagepass=`. Only `="true"` disables; any other value keeps today's behaviour. Also: `window.stagepassDisableUrlParam = true` before the loader runs. If either setting disables the parameter, it stays disabled. |
+| `data-stagepass-disable-url-param="true"` | loader | Not in the published loader **2.5.2** yet (unreleased). Opt-in: do not start a session from `?stagepass=`. Only `="true"` disables; any other value keeps today's behaviour. Also: `window.stagepassDisableUrlParam = true` before the loader runs. If either setting disables the parameter, it stays disabled. |
 | `data-stagepass-processed` | asset | Internal flag set after processing (prevents double-processing) |
 
 Selectors:
@@ -109,13 +113,19 @@ URL parameters:
 
 Parameters are removed from the URL after processing via `window.history.replaceState()`.
 
+During an active session the loader replaces the tagged element with the local URL. If that local file returns 404 or the `.sp` host is unreachable, the loader does not restore the production URL. The tagged file does not run in that browser. The session card shows the file with status `404` or `failed` (`Local file not found (404): <file>` or `Local server not reachable: <file>. Run stagepass doctor`).
+
+The session lives only in that browser (`localStorage` key `stagepass_domain`, 12 hours by default). Other visitors are not affected. End it with `?stagepass=off` or the card's End session.
+
 ### Disable the URL parameter / console sessions
+
+Not in the published loader **2.5.2** yet (unreleased). Verified in Chrome on 2026-12-15 with `https://cdn.stagepass.one/loader@2`: `data-stagepass-disable-url-param="true"` does not stop `?stagepass=<name>.sp` from starting a session, and `disable-url-param` is not in that `loader.min.js`.
 
 By default `?stagepass=` can start a session. To turn that off, set `data-stagepass-disable-url-param="true"` on the loader tag, or `window.stagepassDisableUrlParam = true` before the loader runs. Only those exact values disable it; anything else keeps today's behaviour. If either setting disables the parameter, it stays disabled (the JS option cannot re-enable the attribute).
 
 When disabled, `?stagepass=<domain>` and `?stagepass=debug` do not start or change a session and do not log the parameter value. The parameter is still removed from the URL. `?stagepass=off` (`0`, `false`) still ends an existing session.
 
-Start or end a session from the console instead (`sp.connect` / `sp.disconnect` are always available):
+Start or end a session from the console instead (`sp.connect` / `sp.disconnect`; same unreleased loader):
 
 ```javascript
 sp.connect('my-project.sp')  // also: debug, localhost, localhost:<port>
@@ -124,7 +134,7 @@ sp.disconnect()
 
 Input is validated the same way as the URL parameter. Non-strings and invalid domains log a warning, return `false`, and change nothing. On success the page reloads so swapping matches a URL-parameter session. If `localStorage.setItem` throws (quota, private mode), `sp.connect` returns `false` and does not reload; the session is not started. `?stagepass=` uses the same write path.
 
-`stagepass doctor` prints a hint for this opt-out and the console API.
+`stagepass doctor` prints a hint for this opt-out and the console API. That hint is unreleased (not in published CLI **2.7.0**).
 
 ### Dev flag
 
@@ -141,7 +151,7 @@ While a session is active, a small pass-icon pill appears fixed in the top-right
 * Locally swapped files load with `crossorigin="anonymous"`, so their errors keep message, location and stack (the Stagepass dev server sends the CORS header). If a local server sends no CORS header, the file loads again without it and the card says so. Errors from other origins without CORS show as "Error in a cross-origin script (details only in DevTools console)".
 * Only **End session** clears the session (same as `?stagepass=off`). Esc or a click outside just closes the card.
 * Warnings count `sp.warn(...)`, `sp.log('warn', ...)` and `console.warn(...)` on the page, plus loader warnings.
-* Errors count `sp.error(...)`, `sp.log('error', ...)`, `console.error(...)`, uncaught errors, failed resource loads and unhandled promise rejections on the page. A missing local file shows "Local file not found (404)". When the local dev server cannot be reached, the card says "Local server not reachable", suggests `stagepass doctor` and, if Chrome blocks local network access, adds that hint.
+* Errors count `sp.error(...)`, `sp.log('error', ...)`, `console.error(...)`, uncaught errors, failed resource loads and unhandled promise rejections on the page. A missing local file shows `Local file not found (404): <file>` (status `404`). When the local dev server cannot be reached, the card says `Local server not reachable: <file>. Run stagepass doctor` (status `failed`) and, if Chrome blocks local network access, adds that hint. The loader does not restore the production URL; see [Session](#session).
 * Messages are always shown as plain text. Counters above 99 show `99+`.
 * The flag renders in a Shadow DOM, so site CSS cannot restyle it and it cannot restyle the site. It is keyboard accessible, and with `prefers-reduced-motion` all changes are instant.
 * The flag UI ships as two separate files, `dist/flag.min.js` and `dist/flag-card.min.js` (the card loads on first expand). Both are fetched only during a session, from the folder of the loader's own script URL, whatever the file is called (for example `https://cdn.stagepass.one/loader@2/flag.min.js`, or `/js/flag.min.js` next to a self-hosted `/js/stagepass.js`). When you self-host or copy the loader from `node_modules/@stagepass/loader/dist/`, copy both flag files (and `live.min.js`) into the same folder and everything stays on your server.
@@ -154,7 +164,7 @@ Opt-in so production visitors load normal `src` / `href` tags (and optional SRI)
 
 **Requirements**
 
-* Loader tag is a classic synchronous script in `<head>` **before** tagged assets.
+* Loader tag is a classic synchronous script in `<head>` **before** tagged assets. Do not add `defer` (or `async`) on the loader tag. CLI snippets have no `defer` on purpose.
 * Opt-in: `data-stagepass-live-src="true"` on the loader tag.
 * Assets: `data-stagepass` plus a normal `src` (scripts) or `href` (stylesheets). Do **not** set `data-src` / `data-href` on those tags.
 
@@ -196,6 +206,7 @@ Opt-in so production visitors load normal `src` / `href` tags (and optional SRI)
 **Limitations**
 
 * The loader must appear synchronously before tagged assets. If a script is already executing when seen, Stagepass skips the rewrite silently.
+* Do not add `defer` on the loader tag. Verified in Chrome (headless, session on a linked `.sp` domain, loader **2.5.2**, 2026-12-15): with default `data-src` / `data-href` tags the loader works with and without `defer`. With `data-stagepass-live-src="true"`, `defer` on the loader breaks the swap (the production file executes and the local file is loaded too late); without `defer` the local file replaces it. `typeof window.sp` for an inline script that runs during parsing is `"undefined"` with `defer` and `"object"` without.
 * Firefox may remove `beforescriptexecute` in a future release; watch release notes if you rely on live-src there.
 * Mixed pages can keep legacy `data-src` tags alongside live-src tags; both work when the opt-in is on.
 
@@ -322,7 +333,7 @@ Stagepass does not allow arbitrary remote injection. Controls exist in both the 
 
 1. **Session domains:** The loader only accepts `*.sp`, `localhost`, `localhost:<port>`, or `debug`. Invalid values are cleared from `localStorage`.
 2. **Asset tagging:** Tagged elements use `data-src` / `data-href` (or live-src `src` / `href`) as the production source of truth; originals are removed after the replacement is inserted (no double-load).
-3. **No session → production URLs:** Without an active session, tagged assets keep production URLs (optional `?v=` from `data-stagepass-version` / `data-stagepass-v`). Live-src tags are left untouched.
+3. **No session → production URLs:** Without an active session, tagged assets keep production URLs (optional `?v=` from `data-stagepass-version` / `data-stagepass-v`). Live-src tags are left untouched. During an active session a failed local load (404 or unreachable `.sp` host) is not restored to the production URL; see [Session](#session).
 4. **Quiet Stagepass logs:** `sp.log` / `sp.warn` / `sp.error` are no-ops without a session; the global console is not muted unless `data-stagepass-mute-console="true"`.
 5. **Caddy CORS + path blocking:** Linked `.sp` sites reflect ACAO only for the allowlist (local `.sp` / localhost / `127.0.0.1` plus `--origin`); blocked paths (`.git`, `.env`, `node_modules`, key/cert/db/log extensions) always 404. No `Access-Control-Allow-Credentials`.
 6. **Integrity during swap:** Local rewrites strip `integrity` (production hashes will not match local files).

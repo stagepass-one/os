@@ -21,6 +21,16 @@ Since CLI 2.5.0:
 6. Confirm files exist under the linked project root at the `data-stagepass-path` (or the filename extracted from the production URL).
 7. With an active session or debug mode, the loader warns when two tagged assets resolve to the same local filename without unique `data-stagepass-path` values.
 
+## Tagged file does not run during a session
+
+During an active session the loader replaces the tagged element with the local URL. If that local file returns 404 or the `.sp` host is unreachable, the loader does not restore the production URL. The tagged file does not run in that browser. Other visitors are not affected: the session lives only in that browser (`localStorage` key `stagepass_domain`, 12 hours by default).
+
+* Session card: status `404` with `Local file not found (404): <file>`, or status `failed` with `Local server not reachable: <file>. Run stagepass doctor`.
+* Confirm the file exists under the linked project root at `data-stagepass-path` (or the filename extracted from the production URL).
+* End the session with `?stagepass=off` or the card's End session to load the production file again.
+
+See [loader.md Session](./loader.md#session).
+
 ## Public origin to .sp (ERR_FAILED)
 
 `net::ERR_FAILED` when a public page loads assets from a Stagepass `.sp` domain is **not** a single cause. Treat Local Network Access permission denial and an untrusted local CA separately.
@@ -62,7 +72,8 @@ When a **public** `https://` page (for example a Webflow staging site) fetches `
 ## Live reload does nothing
 
 * Automatic CSS swap / JS reload needs a loader that ships `live.min.js` (ships since **2.4.0**; npm `latest` is **2.5.2**; pin `@2.5.2`) **and** an active `?stagepass=<project>.sp` swap session. Published **2.3.3** does **not** include `live.min.js`. `@2` is a major range alias, not the npm `latest` tag; after a publish the CDN can briefly serve the previous 2.x build. Pin an exact version (e.g. `@2.5.2`) when a specific build must load. See [dev.md](./dev.md) and [loader.md](./loader.md#dev-chunks).
-* Run `stagepass dev` inside the **linked** project directory (not only `npm run watch` or `stagepass watch` alone).
+* Run `stagepass dev` inside the **linked** project directory (not only `npm run watch` or `stagepass watch` alone). The linked folder must be the project root (`package.json` and `stagepass.json`), not a subfolder such as `dist/`.
+* `stagepass.json` `outDir` (default `dist`) is the folder `stagepass dev` watches. If your build writes elsewhere and `outDir` is unset, the watcher finds nothing and sends no events (silent, no error). See [dev.md](./dev.md#output-directory-outdir).
 * Keep a swap session active (not `debug`). The loader opens `EventSource` to `https://<domain.sp>/__stagepass/live` after injecting local assets.
 * If `stagepass dev` is not running, the live chunk closes after the first error and does not retry.
 * Public-origin sessions still need Local Network / Loopback permission and a trusted Stagepass CA (see [Public origin to .sp (ERR_FAILED)](#public-origin-to-sp-err_failed)).
