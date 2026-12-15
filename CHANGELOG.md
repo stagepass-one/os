@@ -26,6 +26,7 @@ Packages are versioned independently: `@stagepass/cli`, `@stagepass/loader`, `@s
 
 ### `@stagepass/loader`
 
+- Docs: `window.Stagepass` (the tsup IIFE `globalName`) is not public API, is always `undefined`, is deprecated, and will be removed with that `globalName` at the next major. Use `window.stagepass` / `window.sp` (#250, #220).
 - Opt-out for starting a session via `?stagepass=`: `data-stagepass-disable-url-param="true"` on the loader tag, or `window.stagepassDisableUrlParam = true` before the loader runs (only those exact values; strictest wins). `sp.connect(domain)` / `sp.disconnect()` start and end sessions from the console and reload on success (#33).
 - Session writes go through `createSession` / `serializeSession` only. `sp.connect` returns `false` and does not reload when `localStorage.setItem` throws (#220).
 - Restore tsup `globalName: 'Stagepass'` so the IIFE still assigns `var Stagepass` as in loader 2.5.2 (#220).

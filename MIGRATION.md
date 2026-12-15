@@ -200,3 +200,9 @@ When the login LaunchAgent is installed, `stagepass stop` runs `launchctl bootou
 ### CLI Node engine
 
 `@stagepass/cli` now requires **Node `>=20.17.0`** (driven by `@inquirer/prompts@8`). Development and CI continue to use Node 22 and 24.
+
+---
+
+## Next loader major: `window.Stagepass` will be removed
+
+The tsup IIFE wrapper currently assigns `var Stagepass` (`globalName: 'Stagepass'`). That name is not public API: the bundle has no exports, so `window.Stagepass` is always `undefined`. Use `window.stagepass` or `window.sp`. The wrapping `var Stagepass` and tsup `globalName` will be removed in the next major.
