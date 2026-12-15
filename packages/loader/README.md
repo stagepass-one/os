@@ -148,6 +148,8 @@ Opt-in with `data-stagepass-live-src="true"` on the loader tag (loader **2.4.0**
 
 Preferred global is `sp` (aliases: `stagepass`, `window.stagepass`; both always assigned in 2.x). Optional custom alias via `data-stagepass-alias` when free. Types ship in `global.d.ts` (complete `sp` API with JSDoc and examples, typed `sp.on(...)` events). Add `"@stagepass/loader"` to `compilerOptions.types` (or `/// <reference types="@stagepass/loader" />`). In debug mode, after the flag chunk loads, reading `sp.vars` once hints toward the flat helpers (reads before the chunk has loaded do not hint).
 
+`window.Stagepass` (PascalCase, the tsup IIFE `globalName`) is **not** public API. The wrapper assigns `var Stagepass`, but the entry has no exports, so the value is always `undefined`. It is deprecated and will be removed together with that `globalName` at the next major. Use `window.stagepass` or `window.sp`.
+
 Two layers (do not conflate):
 
 1. **Endpoint / session choice:** `*.sp` vs `localhost` / `localhost:<port>` vs `debug`.
