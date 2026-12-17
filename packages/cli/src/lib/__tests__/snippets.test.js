@@ -172,10 +172,27 @@ describe('buildWebflowSnippets', () => {
     );
     expect(snippets.footer).toContain('jsDelivr only serves public repos');
     expect(snippets.footer).toContain('better production pin than a branch');
-    expect(snippets.footer).toContain('commit the dist folder');
-    expect(snippets.footer).toContain('dist/manifest.json');
+    expect(snippets.footer).toContain("the project's .gitignore ignores dist/");
+    expect(snippets.footer).toContain('git add -f dist');
+    expect(snippets.footer).not.toContain('commit the dist folder');
     expect(snippets.footer).not.toContain('YOUR-PRODUCTION-URL');
     expect(snippets.footer).not.toContain('cdn.example.com');
+  });
+
+  it('keeps the github dist hint consistent with the scaffold .gitignore', async () => {
+    const gitignore = await readTemplate('gitignore');
+    const ignoresDist = gitignore.split(/\r?\n/).some((line) => line.trim() === 'dist/');
+    const snippets = buildWebflowSnippets({
+      version: '2.0.0',
+      gitRemote: 'https://github.com/acme/widgets.git',
+      gitBranch: 'main',
+    });
+    const hint = `${snippets.assetHint}\n${snippets.footer}`;
+    if (ignoresDist) {
+      expect(hint).not.toMatch(/\bcommit(?: the)? dist(?:\/| folder)?\b/i);
+      expect(hint).toContain("gitignore ignores dist/");
+      expect(hint).toContain('git add -f dist');
+    }
   });
 
   it('accepts ssh origins and falls back to main', () => {

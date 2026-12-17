@@ -162,7 +162,7 @@ function describeProjectAssets(options = {}) {
     js: `${base}/dist/main.js`,
     css: `${base}/dist/styles.css`,
     exampleJs: `${base}/dist/main.a1b2c3d4.js`,
-    hint: 'jsDelivr only serves public repos. A tag is a better production pin than a branch. After stagepass build, commit the dist folder, or check dist/manifest.json for hashed file names.',
+    hint: "jsDelivr only serves public repos. A tag is a better production pin than a branch. After stagepass build, the project's .gitignore ignores dist/; add the built files with `git add -f dist` (or remove dist/ from .gitignore), or publish dist/ to a separate public repository and use that repository in the URLs.",
   };
 }
 
@@ -176,7 +176,7 @@ function footerFor(assets) {
   if (assets.kind === 'github') {
     notes = [
       '<!-- jsDelivr only serves public repos. A tag is a better production pin than a branch. -->',
-      '<!-- After `stagepass build`, commit the dist folder, or check dist/manifest.json for hashed file names. -->',
+      "<!-- After `stagepass build`, the project's .gitignore ignores dist/; add the built files with `git add -f dist` (or remove dist/ from .gitignore), or publish dist/ to a separate public repository and use that repository in the URLs. -->",
     ];
   } else if (assets.kind === 'production') {
     notes = [
